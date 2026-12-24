@@ -146,12 +146,10 @@ export class SetupService {
         if (exists.rowCount === 0) {
           if (dryRun) {
             const tempMigrator = new MigrationEngine(adminProvider);
-            const plan = await tempMigrator.planMigrations(normalized.schema);
+            const report = await tempMigrator.applyMigrations(normalized.schema, true);
             return {
-              dryRun: true,
+              ...report,
               databaseWillBeCreated: true,
-              appliedCount: 0,
-              plan,
             };
           }
           await adminProvider.query(`CREATE DATABASE "${normalized.database}"`);
