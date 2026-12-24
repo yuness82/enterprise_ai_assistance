@@ -52,13 +52,53 @@ export class SetupService {
     const provider = DatabaseProviderFactory.create(normalized.engine);
     try {
       await provider.connect(normalized);
-      return await provider.testConnection();
+      const res = await provider.testConnection();
+      if (res.success) {
+        return { ...res, databaseExists: true };
+      }
+      if (
+        normalized.engine === DatabaseEngine.POSTGRES &&
+        (res.error ?? '').toLowerCase().includes('does not exist')
+      ) {
+        await provider.disconnect().catch(() => undefined);
+        await provider.connect({ ...normalized, database: 'postgres' });
+        const srvRes = await provider.testConnection();
+        if (srvRes.success) {
+          return {
+            ...srvRes,
+            databaseExists: false,
+            message: `اتصال به سرور PostgreSQL برقرار شد؛ دیتابیس «${normalized.database}» هنوز ساخته نشده است و با دکمه ساخت پایگاه‌داده ایجاد می‌شود.`,
+          };
+        }
+        return srvRes;
+      }
+      return res;
     } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Database connection failed';
+      if (
+        normalized.engine === DatabaseEngine.POSTGRES &&
+        msg.toLowerCase().includes('does not exist')
+      ) {
+        try {
+          await provider.disconnect().catch(() => undefined);
+          await provider.connect({ ...normalized, database: 'postgres' });
+          const srvRes = await provider.testConnection();
+          if (srvRes.success) {
+            return {
+              ...srvRes,
+              databaseExists: false,
+              message: `اتصال به سرور PostgreSQL برقرار شد؛ دیتابیس «${normalized.database}» هنوز ساخته نشده است و با دکمه ساخت پایگاه‌داده ایجاد می‌شود.`,
+            };
+          }
+        } catch {
+          // fall through to original error
+        }
+      }
       return {
         success: false,
         engine: normalized.engine,
         latencyMs: 0,
-        error: err instanceof Error ? err.message : 'Database connection failed',
+        error: msg,
       };
     } finally {
       await provider.disconnect().catch(() => undefined);
@@ -91,6 +131,36 @@ export class SetupService {
       ...config,
       password: typeof config.password === 'string' ? config.password : String(config.password ?? ''),
     };
+
+    if (normalized.engine === DatabaseEngine.POSTGRES && normalized.database) {
+      if (!/^[a-zA-Z0-9_]+$/.test(normalized.database)) {
+        throw new BadRequestException('نام دیتابیس فقط می‌تواند شامل حروف انگلیسی، اعداد و _ باشد.');
+      }
+      const adminProvider = DatabaseProviderFactory.create(DatabaseEngine.POSTGRES);
+      try {
+        await adminProvider.connect({ ...normalized, database: 'postgres' });
+        const exists = await adminProvider.query<{ datname: string }>(
+          'SELECT datname FROM pg_database WHERE datname = $1',
+          [normalized.database],
+        );
+        if (exists.rowCount === 0) {
+          if (dryRun) {
+            const tempMigrator = new MigrationEngine(adminProvider);
+            const plan = await tempMigrator.planMigrations(normalized.schema);
+            return {
+              dryRun: true,
+              databaseWillBeCreated: true,
+              appliedCount: 0,
+              plan,
+            };
+          }
+          await adminProvider.query(`CREATE DATABASE "${normalized.database}"`);
+        }
+      } finally {
+        await adminProvider.disconnect().catch(() => undefined);
+      }
+    }
+
     const provider = await this.state.attachProvider(normalized);
     const migrator = new MigrationEngine(provider);
     const report = await migrator.applyMigrations(config.schema, dryRun);

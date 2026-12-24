@@ -176,9 +176,9 @@ function renderSetupWizard() {
             <div><label>نام کاربری</label><input id="db-user" value="${escapeAttr(state.dbForm.username)}" /></div>
             <div><label>رمز عبور</label><input id="db-pass" type="password" value="${escapeAttr(state.dbForm.password)}" placeholder="••••••••" /></div>
           </div>
-          <button class="btn secondary" onclick="testDb()">تست اتصال</button>
+          <button class="btn secondary" onclick="testDb()">تست اتصال به سرور</button>
           <button class="btn secondary" onclick="initDb(true)">پیش‌نمایش مهاجرت (Dry-Run)</button>
-          <button class="btn" onclick="initDb(false)">ایجاد جداول و مهاجرت</button>
+          <button class="btn" onclick="initDb(false)">ساخت پایگاه‌داده و جداول</button>
         </div>
 
         <div class="step-box">
@@ -637,7 +637,7 @@ window.testDb = async () => {
   try {
     const r = await api('/setup/database/test', { method: 'POST', body: JSON.stringify(payload) });
     if (r.success) {
-      state.statusMsg = `اتصال موفق (${r.latencyMs}ms)`;
+      state.statusMsg = r.message || `اتصال موفق به سرور و پایگاه‌داده (${r.latencyMs}ms)`;
     } else {
       state.errorMsg = `خطا: ${r.error}`;
     }
