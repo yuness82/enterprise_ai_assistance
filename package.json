@@ -1,0 +1,24 @@
+{
+  "name": "enterprise-ai-assistant",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Offline Enterprise Central AI Assistant Platform",
+  "workspaces": [
+    "apps/ai-api",
+    "apps/ai-admin",
+    "apps/ai-widget",
+    "services/sso-adapter",
+    "services/sso-config-sync",
+    "packages/*"
+  ],
+  "scripts": {
+    "build:packages": "npm run build --workspace=packages/shared-types && npm run build --workspace=packages/database-abstractions && npm run build --workspace=packages/auth-sdk && npm run build --workspace=packages/widget-sdk",
+    "test:packages": "npm test --workspace=packages/database-abstractions",
+    "test:api": "npm test --workspace=apps/ai-api",
+    "lint": "echo \"Linting configured per workspace\""
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.2"
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "name": "@enterprise-ai/sso-config-sync",
+  "version": "1.0.0",
+  "main": "dist/main.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/main.js",
+    "test": "npm run build && node --test dist/tests/*.spec.js"
+  },
+  "dependencies": {
+    "@enterprise-ai/database-abstractions": "*",
+    "@enterprise-ai/shared-types": "*",
+    "express": "^4.21.2"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.0",
+    "typescript": "^5.7.2"
+  }
+}

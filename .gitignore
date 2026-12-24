@@ -1,0 +1,17 @@
+node_modules/
+dist/
+build/
+.angular/
+__pycache__/
+*.pyc
+.venv/
+venv/
+.env
+models/**/*.gguf
+models/**/*.bin
+models/**/*.safetensors
+models/**/*.onnx
+tmp/
+logs/
+*.tar
+*.tar.gz

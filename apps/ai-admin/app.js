@@ -1,0 +1,787 @@
+const API = '/api/v1';
+let state = {
+  token: localStorage.getItem('ai_admin_token') || '',
+  tab: 'dashboard',
+  setup: null,
+  statusMsg: '',
+  errorMsg: '',
+  dashboard: {},
+  users: [],
+  apps: [],
+  menus: [],
+  docs: [],
+  publicPolicy: null,
+  ragConfig: {},
+  modelConfig: {},
+  auditLogs: [],
+  convStats: null,
+  convList: [],
+  convTotal: 0,
+  convDetail: null,
+  convHealth: null,
+  convRetention: null,
+  convSubTab: 'overview',
+  mongoDash: null,
+  mongoRules: [],
+  mongoAccounts: [],
+  storageCfg: null,
+  storageBrowse: null,
+  migrationPlan: null,
+  backupDash: null,
+  backupDbs: [],
+  backupDests: [],
+  backupsList: [],
+  backupSchedules: [],
+};
+
+async function api(path, opts = {}) {
+  const headers = { ...(opts.headers || {}) };
+  if (!(opts.body instanceof FormData)) {
+    headers['Content-Type'] = 'application/json';
+  }
+  if (state.token) headers['Authorization'] = `Bearer ${state.token}`;
+  const res = await fetch(`${API}${path}`, { ...opts, headers });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.message || `HTTP ${res.status}`);
+  return data;
+}
+
+async function init() {
+  try {
+    state.setup = await api('/setup/status');
+    if (!state.setup.setupCompleted) {
+      state.tab = 'setup';
+    } else if (state.token) {
+      await loadTabData(state.tab);
+    }
+  } catch (e) {
+    state.errorMsg = e.message;
+  }
+  render();
+}
+
+async function loadTabData(tab) {
+  state.errorMsg = '';
+  try {
+    if (tab === 'dashboard') state.dashboard = await api('/admin/dashboard');
+    if (tab === 'iam') state.users = await api('/iam/users');
+    if (tab === 'registry') {
+      state.apps = await api('/registry/applications');
+      state.menus = await api('/registry/menus');
+    }
+    if (tab === 'public') state.publicPolicy = await api('/public-access/policy');
+    if (tab === 'documents') state.docs = await api('/documents');
+    if (tab === 'rag') {
+      state.ragConfig = await api('/admin/rag-config');
+      state.modelConfig = await api('/admin/model-config');
+    }
+    if (tab === 'conversations') {
+      state.convStats = await api('/conversations/admin/dashboard');
+      const res = await api('/conversations/admin/search?page=1&limit=20');
+      state.convList = res.items || [];
+      state.convTotal = res.total || 0;
+      state.convHealth = await api('/conversations/admin/health');
+      state.convRetention = await api('/conversations/admin/retention-policy');
+      state.auditLogs = await api('/admin/audit-logs');
+    }
+    if (tab === 'mongo-security') {
+      state.mongoDash = await api('/security/mongodb/dashboard');
+      state.mongoRules = await api('/security/mongodb/network-rules');
+      state.mongoAccounts = await api('/security/mongodb/accounts');
+    }
+    if (tab === 'doc-storage') {
+      state.storageCfg = await api('/storage/config');
+      state.storageBrowse = await api('/storage/browse');
+    }
+    if (tab === 'backup-restore') {
+      state.backupDash = await api('/backups/dashboard');
+      state.backupDbs = await api('/backups/databases');
+      state.backupDests = await api('/backups/destinations');
+      state.backupsList = await api('/backups');
+      state.backupSchedules = await api('/backups/schedules');
+    }
+    if (tab === 'audit') state.auditLogs = await api('/admin/audit-logs');
+  } catch (e) {
+    state.errorMsg = e.message;
+  }
+  render();
+}
+
+function renderSetupWizard() {
+  return `
+    <div class="auth-shell">
+      <div class="card wizard-card">
+        <div class="card-header">
+          <div>
+            <h2 style="margin:0;">راه‌اندازی اولیه پلتفرم دستیار هوشمند سازمانی</h2>
+            <span style="font-size:12px;color:#64748b;">پیکربندی آفلاین هسته هویتی، پایگاه‌داده و مدیر ارشد سیستم</span>
+          </div>
+          <span class="badge badge-info">نسخه سازمانی ۱.۰</span>
+        </div>
+        ${state.statusMsg ? `<div class="alert ok">${state.statusMsg}</div>` : ''}
+        ${state.errorMsg ? `<div class="alert err">${state.errorMsg}</div>` : ''}
+
+        <div class="step-box">
+          <h3 style="font-size:14px;"><span class="step-badge">۱</span>انتخاب حالت احراز هویت</h3>
+          <label>مدل هویتی سازمان</label>
+          <select id="wiz-mode">
+            <option value="STANDALONE">حالت مستقل (Standalone بدون نیاز به SSO)</option>
+            <option value="SSO_INTEGRATED">متصل به SSO سازمانی</option>
+          </select>
+          <button class="btn" onclick="saveIdentityMode()">ثبت حالت هویتی</button>
+        </div>
+
+        <div class="step-box">
+          <h3 style="font-size:14px;"><span class="step-badge">۲</span>تنظیم پایگاه‌داده عملیاتی</h3>
+          <div class="grid">
+            <div><label>موتور دیتابیس</label>
+              <select id="db-engine">
+                <option value="POSTGRES">PostgreSQL</option>
+                <option value="MSSQL">Microsoft SQL Server</option>
+                <option value="ORACLE">Oracle Database</option>
+                <option value="MYSQL">MySQL</option>
+              </select>
+            </div>
+            <div><label>میزبان (Host)</label><input id="db-host" value="postgres" /></div>
+            <div><label>پورت</label><input id="db-port" value="5432" type="number" /></div>
+            <div><label>نام دیتابیس</label><input id="db-name" value="ai_assistant" /></div>
+            <div><label>نام کاربری</label><input id="db-user" value="ai_admin" /></div>
+            <div><label>رمز عبور</label><input id="db-pass" type="password" placeholder="••••••••" /></div>
+          </div>
+          <button class="btn secondary" onclick="testDb()">تست اتصال</button>
+          <button class="btn secondary" onclick="initDb(true)">پیش‌نمایش مهاجرت (Dry-Run)</button>
+          <button class="btn" onclick="initDb(false)">ایجاد جداول و مهاجرت</button>
+        </div>
+
+        <div class="step-box">
+          <h3 style="font-size:14px;"><span class="step-badge">۳</span>ایجاد مدیر ارشد اولیه (Super Admin)</h3>
+          <div class="grid">
+            <div><label>نام کاربری</label><input id="adm-user" value="superadmin" /></div>
+            <div><label>نام کامل</label><input id="adm-name" value="مدیر ارشد سیستم" /></div>
+            <div><label>رمز عبور قوی (حداقل ۱۰ کاراکتر)</label><input id="adm-pass" type="password" placeholder="حداقل ۱۰ کاراکتر" /></div>
+          </div>
+          <button class="btn" onclick="bootstrapAdmin()">تکمیل راه‌اندازی و ایجاد مدیر ارشد</button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderLogin() {
+  return `
+    <div class="auth-shell">
+      <div class="card login-card">
+        <div style="text-align:center;margin-bottom:18px;">
+          <div class="brand-icon" style="margin:0 auto 10px;">🤖</div>
+          <h2 style="margin:0;">ورود به پنل مدیریت دستیار هوشمند</h2>
+          <span style="font-size:12px;color:#64748b;">مدیریت متمرکز، امنیت، اسناد و پایش سازمانی</span>
+        </div>
+        ${state.statusMsg ? `<div class="alert ok">${state.statusMsg}</div>` : ''}
+        ${state.errorMsg ? `<div class="alert err">${state.errorMsg}</div>` : ''}
+        <label>نام کاربری</label><input id="login-user" placeholder="superadmin" />
+        <label>رمز عبور</label><input id="login-pass" type="password" placeholder="••••••••" />
+        <button class="btn" style="width:100%;margin-top:16px;" onclick="doLogin()">ورود به سامانه</button>
+      </div>
+    </div>
+  `;
+}
+
+function renderBody() {
+  if (state.tab === 'dashboard') {
+    const d = state.dashboard;
+    return `
+      <div class="card">
+        <h3>نمای کلی سیستم</h3>
+        <div class="grid">
+          <div class="stat"><span>حالت هویتی</span><b>${d.identityMode || '-'}</b></div>
+          <div class="stat"><span>موتور دیتابیس</span><b>${d.databaseEngine || '-'}</b></div>
+          <div class="stat"><span>کاربران</span><b>${d.usersCount ?? 0}</b></div>
+          <div class="stat"><span>سامانه‌ها</span><b>${d.applicationsCount ?? 0}</b></div>
+          <div class="stat"><span>اسناد</span><b>${d.documentsCount ?? 0}</b></div>
+          <div class="stat"><span>دسترسی عمومی</span><b>${d.publicAccessEnabled ? 'فعال' : 'غیرفعال'}</b></div>
+        </div>
+      </div>`;
+  }
+  if (state.tab === 'iam') {
+    return `
+      <div class="card">
+        <h3>مدیریت کاربران داخلی (Standalone IAM)</h3>
+        <div class="grid">
+          <div><label>نام کاربری</label><input id="u-name" /></div>
+          <div><label>نام کامل</label><input id="u-full" /></div>
+          <div><label>رمز عبور</label><input id="u-pass" type="password" /></div>
+        </div>
+        <button class="btn" onclick="createUser()">ایجاد کاربر جدید</button>
+        <table><thead><tr><th>نام کاربری</th><th>نام</th><th>نقش‌ها</th><th>وضعیت</th></tr></thead>
+        <tbody>${state.users.map((u) => `<tr><td>${u.username}</td><td>${u.fullName}</td><td>${(u.roles||[]).join(', ')}</td><td>${u.isActive ? 'فعال' : 'غیرفعال'}</td></tr>`).join('')}</tbody></table>
+      </div>`;
+  }
+  if (state.tab === 'registry') {
+    return `
+      <div class="card">
+        <h3>ثبت سامانه‌های سازمانی</h3>
+        <div class="grid">
+          <div><label>کد سامانه (مثل LOAN)</label><input id="app-code" /></div>
+          <div><label>نام سامانه</label><input id="app-name" /></div>
+          <div><label>آدرس پایه (URL)</label><input id="app-url" value="https://loan.internal.local" /></div>
+        </div>
+        <button class="btn" onclick="createApp()">ثبت سامانه</button>
+        <table><thead><tr><th>کد</th><th>نام</th><th>آدرس</th><th>دسترسی عمومی</th></tr></thead>
+        <tbody>${state.apps.map((a) => `<tr><td>${a.code}</td><td>${a.name}</td><td>${a.baseUrl}</td><td>${a.publicAccessEnabled ? 'فعال' : 'غیرفعال'}</td></tr>`).join('')}</tbody></table>
+      </div>
+      <div class="card">
+        <h3>مدیریت منوها و مسیرها</h3>
+        <div class="grid">
+          <div><label>کد سامانه</label><input id="m-app" value="LOAN" /></div>
+          <div><label>کد منو</label><input id="m-code" /></div>
+          <div><label>عنوان منو</label><input id="m-title" /></div>
+          <div><label>مسیر (Route)</label><input id="m-route" /></div>
+        </div>
+        <button class="btn" onclick="createMenu()">ثبت منو</button>
+        <table><thead><tr><th>سامانه</th><th>عنوان</th><th>مسیر</th><th>عمومی</th></tr></thead>
+        <tbody>${state.menus.map((m) => `<tr><td>${m.applicationCode}</td><td>${m.title}</td><td>${m.route}</td><td>${m.isPublic ? 'بله' : 'خیر'}</td></tr>`).join('')}</tbody></table>
+      </div>`;
+  }
+  if (state.tab === 'public') {
+    const p = state.publicPolicy?.policy || {};
+    const apps = state.publicPolicy?.applications || [];
+    return `
+      <div class="card">
+        <h3>مدیریت دسترسی عمومی / مهمان (PUBLIC / GUEST)</h3>
+        <div class="warn-box">هشدار امنیتی: فعال‌سازی دسترسی عمومی تنها باید برای منابع و منوهای غیرمحرمانه انجام شود. اطلاعات پرسنلی و محرمانه هرگز در دسترس نقش PUBLIC قرار نمی‌گیرد.</div>
+        <label>وضعیت سراسری دسترسی عمومی: <b>${p.globalEnabled ? 'فعال' : 'غیرفعال'}</b></label>
+        <button class="btn ${p.globalEnabled ? 'danger' : ''}" onclick="toggleGlobalPublic(${!p.globalEnabled})">${p.globalEnabled ? 'غیرفعال‌سازی دسترسی عمومی' : 'فعال‌سازی دسترسی عمومی'}</button>
+        <table><thead><tr><th>سامانه</th><th>وضعیت عمومی</th><th>عملیات</th></tr></thead>
+        <tbody>${apps.map((a) => `<tr><td>${a.code} - ${a.name}</td><td>${a.publicAccessEnabled ? 'فعال' : 'غیرفعال'}</td><td><button class="btn secondary" onclick="toggleAppPublic('${a.code}', ${!a.publicAccessEnabled})">${a.publicAccessEnabled ? 'غیرفعال' : 'فعال'}</button></td></tr>`).join('')}</tbody></table>
+      </div>`;
+  }
+  if (state.tab === 'documents') {
+    return `
+      <div class="card">
+        <h3>مدیریت اسناد سازمانی</h3>
+        <div class="grid">
+          <div><label>عنوان سند</label><input id="d-title" /></div>
+          <div><label>کد سامانه</label><input id="d-app" value="LOAN" /></div>
+          <div><label>سطح طبقه‌بندی</label>
+            <select id="d-class"><option value="INTERNAL">داخلی (INTERNAL)</option><option value="PUBLIC">عمومی (PUBLIC)</option><option value="CONFIDENTIAL">محرمانه (CONFIDENTIAL)</option></select>
+          </div>
+          <div><label>فایل سند</label><input id="d-file" type="file" /></div>
+        </div>
+        <button class="btn" onclick="uploadDoc()">بارگذاری سند</button>
+        <table><thead><tr><th>عنوان</th><th>سامانه</th><th>طبقه‌بندی</th><th>وضعیت</th><th>عمومی</th><th>عملیات</th></tr></thead>
+        <tbody>${state.docs.map((d) => `<tr><td>${d.title}</td><td>${d.applicationCode}</td><td>${d.classification}</td><td>${d.status}</td><td>${d.isPublic ? 'بله' : 'خیر'}</td><td><button class="btn secondary" onclick="publishDoc('${d.id}', ${d.classification === 'PUBLIC'})">انتشار</button></td></tr>`).join('')}</tbody></table>
+      </div>`;
+  }
+  if (state.tab === 'sso') {
+    return `
+      <div class="card">
+        <h3>پیکربندی SSO (API و پایگاه‌داده)</h3>
+        <div class="grid">
+          <div><label>آدرس پایه SSO API</label><input id="sso-url" placeholder="https://sso.internal.local" /></div>
+          <div><label>مسیر اعتبارسنجی توکن</label><input id="sso-val" value="/oauth/introspect" /></div>
+          <div><label>مسیر JWKS</label><input id="sso-jwks" value="/.well-known/jwks.json" /></div>
+        </div>
+        <button class="btn" onclick="saveSsoApi()">ذخیره پیکربندی SSO API</button>
+      </div>`;
+  }
+  if (state.tab === 'rag') {
+    return `
+      <div class="card">
+        <h3>تنظیمات موتور RAG و مدل بومی</h3>
+        <div class="grid">
+          <div><label>مدل LLM فعال (GGUF)</label><input id="rag-llm" value="${state.modelConfig.activeLlmModel || ''}" /></div>
+          <div><label>تعداد نتایج بازیابی (Top-K)</label><input id="rag-topk" type="number" value="${state.ragConfig.topK || 6}" /></div>
+          <div><label>وزن جستجوی برداری</label><input id="rag-dw" type="number" step="0.05" value="${state.ragConfig.denseWeight || 0.65}" /></div>
+        </div>
+        <button class="btn" onclick="saveRag()">ذخیره تنظیمات RAG</button>
+      </div>`;
+  }
+  if (state.tab === 'conversations') {
+    const cs = state.convStats || {};
+    const ch = state.convHealth || {};
+    const cr = state.convRetention || {};
+    const convLogs = (state.auditLogs || []).filter((l) => (l.resourceType || '').includes('CONVERSATION') || (l.action || '').includes('CONVERSATION') || (l.action || '').includes('RETENTION'));
+    return `
+      <div class="card">
+        <h3>مدیریت مکالمات و تاریخچه چت (MongoDB)</h3>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;">
+          <button class="btn ${state.convSubTab==='overview'?'':'secondary'}" onclick="setConvSubTab('overview')">داشبورد و سلامت MongoDB</button>
+          <button class="btn ${state.convSubTab==='search'?'':'secondary'}" onclick="setConvSubTab('search')">همه مکالمات / جستجو / تاریخچه</button>
+          <button class="btn ${state.convSubTab==='retention'?'':'secondary'}" onclick="setConvSubTab('retention')">سیاست نگهداری و پاک‌سازی</button>
+          <button class="btn ${state.convSubTab==='purge'?'danger':'secondary'}" onclick="setConvSubTab('purge')">حذف کاربر / پاک‌سازی سراسری</button>
+        </div>
+
+        ${state.convSubTab === 'overview' ? `
+          <div class="grid">
+            <div class="stat"><span>کل مکالمات</span><b>${cs.totalConversations ?? 0}</b></div>
+            <div class="stat"><span>کل پیام‌ها</span><b>${cs.totalMessages ?? 0}</b></div>
+            <div class="stat"><span>مکالمات فعال</span><b>${cs.activeConversations ?? 0}</b></div>
+            <div class="stat"><span>کاربران احراز هویت شده</span><b>${cs.authenticatedUsersCount ?? 0}</b></div>
+            <div class="stat"><span>نشست‌های عمومی (مهمان)</span><b>${cs.anonymousSessionsCount ?? 0}</b></div>
+            <div class="stat"><span>وضعیت MongoDB</span><b>${ch.status || cs.storageEngine || '-'}</b></div>
+            <div class="stat"><span>حجم تخمینی (بایت)</span><b>${cs.estimatedStorageBytes ?? 0}</b></div>
+          </div>
+          <h4 style="margin-top:16px;">گزارش ممیزی مکالمات</h4>
+          <table><thead><tr><th>زمان</th><th>عامل</th><th>عملیات</th><th>شناسه</th><th>وضعیت</th></tr></thead>
+          <tbody>${convLogs.slice(0, 15).map((l) => `<tr><td>${l.timestamp}</td><td>${l.actorId}</td><td>${l.action}</td><td>${l.resourceId || '-'}</td><td>${l.status}</td></tr>`).join('')}</tbody></table>
+        ` : ''}
+
+        ${state.convSubTab === 'search' ? `
+          <div class="grid">
+            <div><label>جستجو در عنوان/متن</label><input id="cs-q" /></div>
+            <div><label>کد سامانه</label><input id="cs-app" placeholder="LOAN" /></div>
+            <div><label>شناسه کاربر</label><input id="cs-uid" /></div>
+            <div><label>نوع هویت</label>
+              <select id="cs-ptype"><option value="">همه</option><option value="SSO_AUTHENTICATED">SSO</option><option value="LOCAL_AUTHENTICATED">Local</option><option value="ANONYMOUS_PUBLIC">Public</option></select>
+            </div>
+          </div>
+          <button class="btn" onclick="searchConvs()">جستجو</button>
+          <table><thead><tr><th>شناسه</th><th>کاربر</th><th>نوع</th><th>سامانه</th><th>عنوان</th><th>پیام‌ها</th><th>عملیات</th></tr></thead>
+          <tbody>${state.convList.map((c) => `<tr>
+            <td>${c.conversationId.slice(0,8)}...</td>
+            <td>${c.username || c.sessionId || '-'}</td>
+            <td>${c.principalType}</td>
+            <td>${c.applicationCode}</td>
+            <td>${c.title}</td>
+            <td>${(c.messages||[]).length}</td>
+            <td>
+              <button class="btn secondary" onclick="viewConvDetail('${c.conversationId}')">جزئیات</button>
+              <button class="btn danger" onclick="deleteOneConv('${c.conversationId}', ${(c.messages||[]).length})">حذف</button>
+            </td>
+          </tr>`).join('')}</tbody></table>
+          ${state.convDetail ? `
+            <div class="card" style="margin-top:16px;background:#f8fafc;">
+              <h4>جزئیات مکالمه: ${state.convDetail.conversationId} (${state.convDetail.principalType})</h4>
+              ${(state.convDetail.messages || []).map((m) => `
+                <div style="padding:8px 12px;margin:6px 0;border-radius:8px;background:${m.role==='USER'?'#dbeafe':'#fff'};border:1px solid #cbd5e1;">
+                  <b>${m.role === 'USER' ? 'کاربر' : 'دستیار'}:</b> ${m.content}
+                  <div style="font-size:11px;color:#64748b;margin-top:4px;">زمان: ${m.timestamp} ${m.modelId ? `| مدل: ${m.modelId}` : ''} ${m.responseDurationMs ? `| تاخیر: ${m.responseDurationMs}ms` : ''}</div>
+                </div>
+              `).join('')}
+            </div>
+          ` : ''}
+        ` : ''}
+
+        ${state.convSubTab === 'retention' ? `
+          <div class="grid">
+            <div><label>نگهداری سراسری (روز)</label><input id="ret-global" type="number" value="${cr.globalRetentionDays ?? 90}" /></div>
+            <div><label>نگهداری مکالمات عمومی (روز)</label><input id="ret-public" type="number" value="${cr.publicRetentionDays ?? 30}" /></div>
+            <div><label>نگهداری نسخه‌های پشتیبان (روز)</label><input id="ret-backup" type="number" value="${cr.backupRetentionDays ?? 30}" /></div>
+          </div>
+          <button class="btn" onclick="saveRetention()">ذخیره سیاست نگهداری</button>
+          <button class="btn secondary" onclick="runRetentionNow()">اجرای پاک‌سازی دوره‌ای اکنون</button>
+        ` : ''}
+
+        ${state.convSubTab === 'purge' ? `
+          <div class="warn-box">هشدار: حذف مکالمات از MongoDB دائمی است، اما نسخه‌های پشتیبان قبلی بر اساس سیاست نگهداری پشتیبان (${cr.backupRetentionDays ?? 30} روز) باقی می‌مانند.</div>
+          <h4>حذف تاریخچه یک کاربر</h4>
+          <input id="del-uid" placeholder="شناسه کاربر یا نشست" />
+          <button class="btn danger" onclick="deleteUserConvs()">حذف تمام مکالمات این کاربر</button>
+          <h4 style="margin-top:20px;">پاک‌سازی سراسری کل مکالمات سیستم (ویژه مدیر ارشد)</h4>
+          <input id="purge-phrase" placeholder="عبارت DELETE_ALL_CONVERSATIONS را وارد کنید" />
+          <button class="btn danger" onclick="purgeAllConvs()">پاک‌سازی کل مکالمات سیستم</button>
+        ` : ''}
+      </div>`;
+  }
+  if (state.tab === 'mongo-security') {
+    const md = state.mongoDash || { connection: {}, warnings: [], recentEvents: [] };
+    const c = md.connection || {};
+    return `
+      <div class="card">
+        <h3>مدیریت امنیت و دسترسی شبکه MongoDB</h3>
+        <div class="grid">
+          <div class="stat"><span>وضعیت اتصال</span><b>${c.lastStatus || '-'}</b></div>
+          <div class="stat"><span>رمزنگاری TLS</span><b>${c.tlsEnabled ? 'فعال' : 'غیرفعال'}</b></div>
+          <div class="stat"><span>تلاش‌های مسدودشده</span><b>${md.failedConnectionAttempts ?? 0}</b></div>
+          <div class="stat"><span>قوانین شبکه</span><b>${md.networkRulesCount ?? 0}</b></div>
+        </div>
+        ${(md.warnings || []).map((w) => `<div class="warn-box">${w}</div>`).join('')}
+        <div class="grid" style="margin-top:12px;">
+          <div><label>میزبان</label><input id="mg-host" value="${c.host || ''}" /></div>
+          <div><label>پورت</label><input id="mg-port" type="number" value="${c.port || 27017}" /></div>
+          <div><label>محدودیت نرخ (در دقیقه)</label><input id="mg-rate" type="number" value="${c.rateLimitPerMin || 120}" /></div>
+          <div><label>وضعیت TLS</label><select id="mg-tls"><option value="false" ${!c.tlsEnabled?'selected':''}>غیرفعال</option><option value="true" ${c.tlsEnabled?'selected':''}>فعال</option></select></div>
+        </div>
+        <button class="btn" onclick="saveMongoSec()">ذخیره تنظیمات امنیتی</button>
+        <button class="btn secondary" onclick="testMongoSec()">تست اتصال واقعی</button>
+      </div>
+      <div class="card">
+        <h4>فهرست IP / CIDR مجاز و مسدود</h4>
+        <div class="grid">
+          <div><label>رنج IP یا CIDR</label><input id="nr-cidr" placeholder="10.20.0.0/16" /></div>
+          <div><label>نوع</label><select id="nr-act"><option value="ALLOW">ALLOW (مجاز)</option><option value="DENY">DENY (مسدود)</option></select></div>
+          <div><label>توضیحات</label><input id="nr-desc" /></div>
+        </div>
+        <button class="btn" onclick="addNetRule()">افزودن قانون شبکه</button>
+        <table><thead><tr><th>CIDR</th><th>عملیات</th><th>توضیحات</th><th>حذف</th></tr></thead>
+        <tbody>${state.mongoRules.map((r) => `<tr><td>${r.cidr}</td><td>${r.action}</td><td>${r.description}</td><td><button class="btn danger" onclick="delNetRule('${r.id}')">حذف</button></td></tr>`).join('')}</tbody></table>
+      </div>
+      <div class="card">
+        <h4>حساب‌های کاربری مبتنی بر نقش MongoDB (بدون استفاده از Root)</h4>
+        <table><thead><tr><th>نام کاربری</th><th>نقش</th><th>دیتابیس</th><th>وضعیت</th></tr></thead>
+        <tbody>${state.mongoAccounts.map((a) => `<tr><td>${a.username}</td><td>${a.roleType}</td><td>${a.database}</td><td>${a.isActive ? 'فعال' : 'غیرفعال'}</td></tr>`).join('')}</tbody></table>
+      </div>`;
+  }
+  if (state.tab === 'doc-storage') {
+    const sc = state.storageCfg?.config || {};
+    const sb = state.storageBrowse || { entries: [], approvedRoots: [] };
+    return `
+      <div class="card">
+        <h3>مدیریت فضای ذخیره‌سازی اسناد سازمانی</h3>
+        <p style="font-size:12px;color:#64748b;">مسیر فعلی اسناد: <b>${sc.basePath || '-'}</b> | فضای آزاد: <b>${Math.round(((state.storageCfg?.disk?.freeBytes||0)/(1024*1024*1024))*100)/100} GB</b></p>
+        <h4>مرورگر بصری پوشه‌های مجاز سرور</h4>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+          ${(sb.approvedRoots || []).map((r) => `<button class="btn secondary" onclick="browseDir('${r.replace(/\\/g,'\\\\')}')">ریشه: ${r}</button>`).join('')}
+        </div>
+        <p style="font-size:12px;">مسیر جاری: <code>${sb.currentPath || ''}</code></p>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          ${(sb.entries || []).map((e) => `<button class="btn secondary" onclick="browseDir('${e.path.replace(/\\/g,'\\\\')}')">📁 ${e.name}</button>`).join('')}
+        </div>
+        <div class="grid" style="margin-top:12px;">
+          <div><label>ساخت پوشه جدید در مسیر جاری</label><input id="st-newdir" placeholder="docs-nas-01" /></div>
+        </div>
+        <button class="btn" onclick="mkdirStorage()">ایجاد پوشه</button>
+        <button class="btn secondary" onclick="testStorageRw()">تست خواندن/نوشتن</button>
+        <button class="btn" onclick="planStorageMig()">پیش‌نمایش انتقال اسناد به مسیر جاری</button>
+        ${state.migrationPlan ? `
+          <div class="warn-box">
+            برنامه انتقال: ${state.migrationPlan.fileCount} فایل (${state.migrationPlan.totalBytes} بایت) از <code>${state.migrationPlan.sourcePath}</code> به <code>${state.migrationPlan.targetPath}</code>.
+            <button class="btn danger" onclick="execStorageMig('${state.migrationPlan.targetPath.replace(/\\/g,'\\\\')}')">تایید و اجرای انتقال با بررسی Checksum</button>
+          </div>
+        ` : ''}
+      </div>`;
+  }
+  if (state.tab === 'backup-restore') {
+    const bd = state.backupDash || {};
+    return `
+      <div class="card">
+        <h3>مدیریت متمرکز پشتیبان‌گیری و بازیابی پایگاه‌های داده</h3>
+        <div class="grid">
+          <div class="stat"><span>پایگاه‌های ثبت‌شده</span><b>${bd.totalDatabases ?? 0}</b></div>
+          <div class="stat"><span>پشتیبان‌های معتبر</span><b>${bd.successfulBackups ?? 0}</b></div>
+          <div class="stat"><span>زمان‌بندی‌های فعال</span><b>${bd.activeSchedules ?? 0}</b></div>
+          <div class="stat"><span>نسخه کلید رمزنگاری</span><b>v${bd.activeKeyVersion ?? 1}</b></div>
+        </div>
+        <button class="btn secondary" onclick="rotateBackupKey()">چرخش کلید رمزنگاری پشتیبان</button>
+      </div>
+      <div class="card">
+        <h4>پایگاه‌های داده ثبت‌شده و پشتیبان‌گیری فوری</h4>
+        <table><thead><tr><th>نام</th><th>نوع</th><th>میزبان</th><th>آخرین پشتیبان معتبر</th><th>عملیات</th></tr></thead>
+        <tbody>${state.backupDbs.map((d) => `<tr><td>${d.name}</td><td>${d.type}</td><td>${d.host}:${d.port}</td><td>${d.lastSuccessfulBackupAt || 'ندارد'}</td><td><button class="btn" onclick="backupNow('${d.id}')">ایجاد پشتیبان فوری</button></td></tr>`).join('')}</tbody></table>
+      </div>
+      <div class="card">
+        <h4>فهرست نسخه‌های پشتیبان و بازیابی کنترل‌شده</h4>
+        <table><thead><tr><th>شناسه</th><th>دیتابیس</th><th>حجم (بایت)</th><th>وضعیت</th><th>رمزنگاری</th><th>عملیات</th></tr></thead>
+        <tbody>${state.backupsList.map((b) => `<tr>
+          <td>${b.id}</td><td>${b.databaseName}</td><td>${b.sizeBytes}</td><td>${b.status}</td><td>${b.encrypted?'AES-256-GCM':'خیر'}</td>
+          <td>
+            <button class="btn secondary" onclick="verifyBak('${b.id}')">بررسی صحت</button>
+            <button class="btn danger" onclick="restoreBak('${b.id}')">بازیابی</button>
+          </td>
+        </tr>`).join('')}</tbody></table>
+      </div>`;
+  }
+  if (state.tab === 'audit') {
+    return `
+      <div class="card">
+        <h3>گزارش ممیزی و رخدادهای امنیتی (Audit Logs)</h3>
+        <table><thead><tr><th>زمان</th><th>کاربر/نقش</th><th>عملیات</th><th>منبع</th><th>وضعیت</th></tr></thead>
+        <tbody>${state.auditLogs.map((l) => `<tr><td>${l.timestamp}</td><td>${l.actorId} (${l.actorType})</td><td>${l.action}</td><td>${l.resourceType}</td><td>${l.status}</td></tr>`).join('')}</tbody></table>
+      </div>`;
+  }
+  return '';
+}
+
+function render() {
+  const root = document.getElementById('app');
+  if (state.setup && !state.setup.setupCompleted) {
+    root.innerHTML = renderSetupWizard();
+    return;
+  }
+  if (!state.token) {
+    root.innerHTML = renderLogin();
+    return;
+  }
+  const tabs = [
+    ['dashboard', '📊 نمای کلی'],
+    ['iam', '👥 کاربران و نقش‌ها'],
+    ['sso', '🔐 تنظیمات SSO'],
+    ['registry', '🧩 سامانه‌ها و منوها'],
+    ['public', '🌐 دسترسی عمومی (مهمان)'],
+    ['documents', '📄 مدیریت اسناد'],
+    ['conversations', '💬 مدیریت مکالمات و چت'],
+    ['mongo-security', '🛡️ امنیت و شبکه MongoDB'],
+    ['doc-storage', '💾 فضای ذخیره‌سازی اسناد'],
+    ['backup-restore', '🗄️ پشتیبان‌گیری و بازیابی'],
+    ['rag', '🧠 تنظیمات RAG و مدل‌ها'],
+    ['audit', '📜 گزارش‌های ممیزی'],
+  ];
+  const activeTab = tabs.find(([id]) => id === state.tab);
+  root.innerHTML = `
+    <div class="layout">
+      <aside>
+        <div class="brand">
+          <div class="brand-icon">🤖</div>
+          <div>
+            <div class="brand-title">دستیار هوشمند سازمانی</div>
+            <div class="brand-sub">کنسول مدیریت مرکزی (آفلاین)</div>
+          </div>
+        </div>
+        ${tabs.map(([id, label]) => `<button class="${state.tab === id ? 'active' : ''}" onclick="switchTab('${id}')">${label}</button>`).join('')}
+        <button style="margin-top:auto;color:#fca5a5" onclick="logout()">🚪 خروج از حساب</button>
+      </aside>
+      <div class="content-wrap">
+        <header class="topbar">
+          <div class="topbar-title">${activeTab ? activeTab[1] : 'داشبورد'}</div>
+          <div class="topbar-meta">
+            <span class="badge badge-ok">آفلاین و ایمن</span>
+            <button class="btn secondary sm" onclick="loadTabData('${state.tab}')">بروزرسانی</button>
+          </div>
+        </header>
+        <main>
+          ${state.statusMsg ? `<div class="alert ok">${state.statusMsg}</div>` : ''}
+          ${state.errorMsg ? `<div class="alert err">${state.errorMsg}</div>` : ''}
+          ${renderBody()}
+        </main>
+      </div>
+    </div>`;
+}
+
+window.switchTab = (t) => { state.tab = t; state.statusMsg = ''; loadTabData(t); };
+window.logout = () => { localStorage.removeItem('ai_admin_token'); state.token = ''; render(); };
+window.doLogin = async () => {
+  try {
+    const res = await api('/auth/local/login', {
+      method: 'POST',
+      body: JSON.stringify({
+        username: document.getElementById('login-user').value,
+        password: document.getElementById('login-pass').value,
+      }),
+    });
+    state.token = res.accessToken;
+    localStorage.setItem('ai_admin_token', state.token);
+    await loadTabData('dashboard');
+  } catch (e) { state.errorMsg = e.message; render(); }
+};
+window.saveIdentityMode = async () => {
+  try {
+    await api('/setup/identity-mode', { method: 'POST', body: JSON.stringify({ mode: document.getElementById('wiz-mode').value }) });
+    state.statusMsg = 'حالت هویتی ثبت شد.'; render();
+  } catch (e) { state.errorMsg = e.message; render(); }
+};
+function dbPayload() {
+  return {
+    engine: document.getElementById('db-engine').value,
+    host: document.getElementById('db-host').value,
+    port: Number(document.getElementById('db-port').value),
+    database: document.getElementById('db-name').value,
+    username: document.getElementById('db-user').value,
+    password: document.getElementById('db-pass').value,
+  };
+}
+window.testDb = async () => {
+  try {
+    const r = await api('/setup/database/test', { method: 'POST', body: JSON.stringify(dbPayload()) });
+    state.statusMsg = r.success ? `اتصال موفق (${r.latencyMs}ms)` : `خطا: ${r.error}`; render();
+  } catch (e) { state.errorMsg = e.message; render(); }
+};
+window.initDb = async (dryRun) => {
+  try {
+    const r = await api('/setup/database/initialize', { method: 'POST', body: JSON.stringify({ config: dbPayload(), dryRun }) });
+    state.statusMsg = dryRun ? `پیش‌نمایش: ${r.plan.length} جدول بررسی شد.` : `مهاجرت انجام شد (${r.appliedCount} جدول).`; render();
+  } catch (e) { state.errorMsg = e.message; render(); }
+};
+window.bootstrapAdmin = async () => {
+  try {
+    await api('/setup/bootstrap-admin', {
+      method: 'POST',
+      body: JSON.stringify({
+        username: document.getElementById('adm-user').value,
+        fullName: document.getElementById('adm-name').value,
+        password: document.getElementById('adm-pass').value,
+      }),
+    });
+    state.setup.setupCompleted = true; state.statusMsg = 'راه‌اندازی تکمیل شد. اکنون وارد شوید.'; render();
+  } catch (e) { state.errorMsg = e.message; render(); }
+};
+window.createUser = async () => {
+  try {
+    await api('/iam/users', { method: 'POST', body: JSON.stringify({ username: document.getElementById('u-name').value, fullName: document.getElementById('u-full').value, password: document.getElementById('u-pass').value }) });
+    state.statusMsg = 'کاربر ایجاد شد.'; await loadTabData('iam');
+  } catch (e) { state.errorMsg = e.message; render(); }
+};
+window.createApp = async () => {
+  try {
+    await api('/registry/applications', { method: 'POST', body: JSON.stringify({ code: document.getElementById('app-code').value, name: document.getElementById('app-name').value, baseUrl: document.getElementById('app-url').value }) });
+    state.statusMsg = 'سامانه ثبت شد.'; await loadTabData('registry');
+  } catch (e) { state.errorMsg = e.message; render(); }
+};
+window.createMenu = async () => {
+  try {
+    await api('/registry/menus', { method: 'POST', body: JSON.stringify({ applicationCode: document.getElementById('m-app').value, code: document.getElementById('m-code').value, title: document.getElementById('m-title').value, route: document.getElementById('m-route').value }) });
+    state.statusMsg = 'منو ثبت شد.'; await loadTabData('registry');
+  } catch (e) { state.errorMsg = e.message; render(); }
+};
+window.toggleGlobalPublic = async (enabled) => {
+  if (enabled && !confirm('آیا از فعال‌سازی دسترسی عمومی (مهمان) مطمئن هستید؟')) return;
+  await api('/public-access/policy', { method: 'PUT', body: JSON.stringify({ globalEnabled: enabled }) });
+  await loadTabData('public');
+};
+window.toggleAppPublic = async (code, enabled) => {
+  if (enabled && !confirm(`آیا دسترسی عمومی برای سامانه ${code} فعال شود؟`)) return;
+  await api(`/public-access/applications/${code}`, { method: 'PUT', body: JSON.stringify({ publicAccessEnabled: enabled }) });
+  await loadTabData('public');
+};
+window.uploadDoc = async () => {
+  const fd = new FormData();
+  fd.append('title', document.getElementById('d-title').value);
+  fd.append('applicationCode', document.getElementById('d-app').value);
+  fd.append('classification', document.getElementById('d-class').value);
+  const f = document.getElementById('d-file').files[0];
+  if (f) fd.append('file', f);
+  await api('/documents/upload', { method: 'POST', body: fd });
+  state.statusMsg = 'سند بارگذاری شد.'; await loadTabData('documents');
+};
+window.publishDoc = async (id, isPublic) => {
+  if (isPublic && !confirm('این سند به صورت عمومی در دسترس مهمانان قرار می‌گیرد. تایید می‌کنید؟')) return;
+  await api(`/documents/${id}/publish`, { method: 'POST', body: JSON.stringify({ isPublic, confirmPublicExposure: isPublic }) });
+  await loadTabData('documents');
+};
+window.saveSsoApi = async () => {
+  await api('/sso/api-config', { method: 'PUT', body: JSON.stringify({ baseUrl: document.getElementById('sso-url').value, authMethod: 'OIDC', endpoints: { tokenValidation: document.getElementById('sso-val').value, jwks: document.getElementById('sso-jwks').value } }) });
+  state.statusMsg = 'تنظیمات SSO ذخیره شد.'; render();
+};
+window.saveRag = async () => {
+  await api('/admin/rag-config', { method: 'PUT', body: JSON.stringify({ topK: Number(document.getElementById('rag-topk').value), denseWeight: Number(document.getElementById('rag-dw').value) }) });
+  state.statusMsg = 'تنظیمات RAG ذخیره شد.'; render();
+};
+
+window.setConvSubTab = (st) => { state.convSubTab = st; state.convDetail = null; render(); };
+window.searchConvs = async () => {
+  const params = new URLSearchParams();
+  const q = document.getElementById('cs-q')?.value;
+  const app = document.getElementById('cs-app')?.value;
+  const uid = document.getElementById('cs-uid')?.value;
+  const pt = document.getElementById('cs-ptype')?.value;
+  if (q) params.set('q', q);
+  if (app) params.set('applicationCode', app);
+  if (uid) params.set('userId', uid);
+  if (pt) params.set('principalType', pt);
+  const res = await api(`/conversations/admin/search?${params.toString()}`);
+  state.convList = res.items || [];
+  state.convTotal = res.total || 0;
+  render();
+};
+window.viewConvDetail = async (id) => {
+  state.convDetail = await api(`/conversations/admin/${id}`);
+  render();
+};
+window.deleteOneConv = async (id, msgCount) => {
+  if (!confirm(`آیا از حذف مکالمه ${id} با ${msgCount} پیام مطمئن هستید؟`)) return;
+  await api(`/conversations/admin/${id}`, { method: 'DELETE' });
+  state.statusMsg = 'مکالمه حذف شد.';
+  await loadTabData('conversations');
+};
+window.deleteUserConvs = async () => {
+  const uid = document.getElementById('del-uid').value;
+  if (!uid || !confirm(`آیا تمام مکالمات کاربر ${uid} حذف شود؟`)) return;
+  const r = await api(`/conversations/admin/users/${uid}`, { method: 'DELETE', body: JSON.stringify({ confirm: true }) });
+  state.statusMsg = `${r.deletedConversations} مکالمه کاربر حذف شد.`;
+  await loadTabData('conversations');
+};
+window.purgeAllConvs = async () => {
+  const phrase = document.getElementById('purge-phrase').value;
+  if (!confirm('هشدار نهایی: تمام مکالمات سیستم حذف خواهند شد. ادامه می‌دهید؟')) return;
+  try {
+    const r = await api('/conversations/admin/purge-all', { method: 'POST', body: JSON.stringify({ confirmPurge: true, confirmationPhrase: phrase }) });
+    state.statusMsg = `پاک‌سازی انجام شد (${r.deletedConversations} مکالمه). ${r.backupNote}`;
+    await loadTabData('conversations');
+  } catch (e) { state.errorMsg = e.message; render(); }
+};
+window.saveRetention = async () => {
+  await api('/conversations/admin/retention-policy', {
+    method: 'PUT',
+    body: JSON.stringify({
+      globalRetentionDays: Number(document.getElementById('ret-global').value),
+      publicRetentionDays: Number(document.getElementById('ret-public').value),
+      backupRetentionDays: Number(document.getElementById('ret-backup').value),
+    }),
+  });
+  state.statusMsg = 'سیاست نگهداری ذخیره شد.'; await loadTabData('conversations');
+};
+window.runRetentionNow = async () => {
+  const r = await api('/conversations/admin/retention-cleanup', { method: 'POST' });
+  state.statusMsg = `پاک‌سازی دوره‌ای انجام شد (${r.deletedCount} مکالمه منقضی حذف شد).`;
+  await loadTabData('conversations');
+};
+
+window.saveMongoSec = async () => {
+  await api('/security/mongodb/config', {
+    method: 'PUT',
+    body: JSON.stringify({
+      host: document.getElementById('mg-host').value,
+      port: Number(document.getElementById('mg-port').value),
+      rateLimitPerMin: Number(document.getElementById('mg-rate').value),
+      tlsEnabled: document.getElementById('mg-tls').value === 'true',
+    }),
+  });
+  state.statusMsg = 'تنظیمات امنیتی MongoDB ذخیره شد.'; await loadTabData('mongo-security');
+};
+window.testMongoSec = async () => {
+  const r = await api('/security/mongodb/test-connection', { method: 'POST' });
+  state.statusMsg = `${r.message} (${r.latencyMs}ms)`; render();
+};
+window.addNetRule = async () => {
+  await api('/security/mongodb/network-rules', {
+    method: 'POST',
+    body: JSON.stringify({
+      cidr: document.getElementById('nr-cidr').value,
+      action: document.getElementById('nr-act').value,
+      description: document.getElementById('nr-desc').value,
+    }),
+  });
+  await loadTabData('mongo-security');
+};
+window.delNetRule = async (id) => { await api(`/security/mongodb/network-rules/${id}`, { method: 'DELETE' }); await loadTabData('mongo-security'); };
+
+window.browseDir = async (p) => { state.storageBrowse = await api(`/storage/browse?path=${encodeURIComponent(p)}`); render(); };
+window.mkdirStorage = async () => {
+  await api('/storage/mkdir', { method: 'POST', body: JSON.stringify({ parentPath: state.storageBrowse.currentPath, folderName: document.getElementById('st-newdir').value }) });
+  await browseDir(state.storageBrowse.currentPath);
+};
+window.testStorageRw = async () => {
+  const r = await api('/storage/test-access', { method: 'POST', body: JSON.stringify({ path: state.storageBrowse.currentPath }) });
+  state.statusMsg = r.writable ? 'دسترسی خواندن و نوشتن تایید شد.' : `خطا: ${r.error}`; render();
+};
+window.planStorageMig = async () => {
+  state.migrationPlan = await api('/storage/migrate/plan', { method: 'POST', body: JSON.stringify({ newBasePath: state.storageBrowse.currentPath }) });
+  render();
+};
+window.execStorageMig = async (p) => {
+  if (!confirm('آیا انتقال فایل‌ها با بررسی Checksum اجرا شود؟')) return;
+  const r = await api('/storage/migrate/execute', { method: 'POST', body: JSON.stringify({ newBasePath: p, confirm: true }) });
+  state.statusMsg = `انتقال تکمیل شد (${r.verifiedFiles} فایل تایید شد).`; state.migrationPlan = null; await loadTabData('doc-storage');
+};
+
+window.backupNow = async (databaseId) => {
+  const r = await api('/backups/create-now', { method: 'POST', body: JSON.stringify({ databaseId, compressed: true, encrypted: true }) });
+  state.statusMsg = `پشتیبان ${r.id} ایجاد و تایید شد (${r.sizeBytes} بایت).`; await loadTabData('backup-restore');
+};
+window.verifyBak = async (id) => {
+  const r = await api(`/backups/${id}/verify`, { method: 'POST' });
+  state.statusMsg = r.reason; await loadTabData('backup-restore');
+};
+window.restoreBak = async (id) => {
+  if (!confirm('هشدار: بازیابی نسخه پشتیبان داده‌های فعلی را جایگزین می‌کند. ابتدا نسخه ایمنی گرفته می‌شود. ادامه می‌دهید؟')) return;
+  try {
+    const r = await api('/backups/restore', { method: 'POST', body: JSON.stringify({ backupId: id, confirmRestore: true }) });
+    state.statusMsg = `بازیابی با موفقیت انجام شد (نسخه ایمنی پیش از بازیابی: ${r.preRestoreBackupId}).`;
+    await loadTabData('backup-restore');
+  } catch (e) { state.errorMsg = e.message; render(); }
+};
+window.rotateBackupKey = async () => {
+  const r = await api('/backups/rotate-key', { method: 'POST' });
+  state.statusMsg = `کلید رمزنگاری به نسخه v${r.activeKeyVersion} چرخش یافت.`; await loadTabData('backup-restore');
+};
+
+init();

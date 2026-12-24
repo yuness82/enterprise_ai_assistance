@@ -1,0 +1,167 @@
+import {
+  Body,
+  Controller,
+  ForbiddenException,
+  Get,
+  NotFoundException,
+  Param,
+  Post,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import {
+  ChatResponsePayload,
+  PrincipalType,
+  ResolvedPrincipal,
+  WidgetContextHint,
+} from '@enterprise-ai/shared-types';
+import { PlatformStateService } from '../../common/platform-state.service';
+import { IdentityGuard } from '../auth/identity.guard';
+import { AuthorizationService } from '../iam/authorization.service';
+import { RegistryController } from '../registry/registry.controller';
+import { ConversationStorageService } from '../conversations/conversation-storage.service';
+
+@ApiTags('Chat & Enterprise RAG')
+@ApiBearerAuth()
+@UseGuards(IdentityGuard)
+@Controller('api/v1/chat')
+export class ChatController {
+  private readonly ragUrl = process.env.RAG_ENGINE_URL ?? 'http://rag-engine:8001';
+
+  constructor(
+    private readonly state: PlatformStateService,
+    private readonly authz: AuthorizationService,
+    private readonly registry: RegistryController,
+    private readonly conversationStorage: ConversationStorageService,
+  ) {}
+
+  @Post('message')
+  async sendMessage(
+    @Req() req: { principal: ResolvedPrincipal },
+    @Body()
+    body: {
+      conversationId?: string;
+      message: string;
+      context?: WidgetContextHint;
+    },
+  ): Promise<ChatResponsePayload> {
+    const start = Date.now();
+    const appCode = (body.context?.applicationCode ?? 'GLOBAL').toUpperCase();
+    if (appCode !== 'GLOBAL' && !this.authz.canAccessApplication(req.principal, appCode)) {
+      throw new ForbiddenException(`دسترسی به دستیار سامانه ${appCode} مجاز نیست`);
+    }
+
+    if (body.conversationId) {
+      const existing = await this.conversationStorage.getById(body.conversationId);
+      if (existing) {
+        const isOwner = req.principal.isAnonymous
+          ? existing.sessionId === req.principal.sessionId
+          : existing.userId === req.principal.principalId;
+        if (!isOwner) {
+          throw new ForbiddenException('دسترسی به مکالمه کاربر دیگر مجاز نیست');
+        }
+      }
+    }
+
+    const scope = this.authz.computeRetrievalScope(req.principal, appCode);
+    const navSuggestions = this.registry.resolveNavigation(req, {
+      query: body.message,
+      applicationCode: appCode === 'GLOBAL' ? undefined : appCode,
+    });
+
+    let answer = 'پاسخ معتبری در منابع مجاز یافت نشد.';
+    let citations: ChatResponsePayload['citations'] = [];
+
+    try {
+      const ragResp = await fetch(`${this.ragUrl}/query`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          query: body.message,
+          application_code: appCode,
+          scope_filter: {
+            allowed_classifications: scope.allowedClassifications,
+            allowed_application_codes: scope.allowedApplicationCodes,
+            public_only: scope.publicOnly,
+          },
+          rag_config: this.state.ragConfig,
+        }),
+      });
+      if (ragResp.ok) {
+        const ragData = (await ragResp.json()) as {
+          answer: string;
+          citations: ChatResponsePayload['citations'];
+        };
+        answer = ragData.answer;
+        citations = ragData.citations ?? [];
+      }
+    } catch {
+      if (navSuggestions.length > 0) {
+        answer = `برای این موضوع می‌توانید به مسیر «${navSuggestions[0].title}» (${navSuggestions[0].route}) مراجعه کنید.`;
+      }
+    }
+
+    const durationMs = Date.now() - start;
+    const appMeta = this.state.applications.get(appCode);
+    const persisted = await this.conversationStorage.persistExchange({
+      conversationId: body.conversationId,
+      principal: req.principal,
+      applicationCode: appCode,
+      applicationName: appMeta?.name,
+      userMessage: body.message,
+      assistantMessage: answer,
+      responseDurationMs: durationMs,
+      modelId: this.state.modelConfig.activeLlmModel,
+      citations,
+      navigationSuggestions: navSuggestions,
+      contextMetadata: body.context ? { ...body.context } : undefined,
+      language: 'fa',
+    });
+
+    return {
+      conversationId: persisted.conversationId,
+      messageId: persisted.assistantMessageId,
+      answer,
+      citations,
+      navigationSuggestions: navSuggestions,
+      principalType: req.principal.principalType,
+      latencyMs: durationMs,
+      storageWarning: persisted.storageWarning,
+    };
+  }
+
+  @Get('conversations')
+  async listConversations(@Req() req: { principal: ResolvedPrincipal }) {
+    if (req.principal.isAnonymous) {
+      const res = await this.conversationStorage.search({
+        principalType: PrincipalType.ANONYMOUS_PUBLIC,
+        page: 1,
+        limit: 50,
+      });
+      return res.items.filter((c) => c.sessionId === req.principal.sessionId);
+    }
+    const res = await this.conversationStorage.search({
+      userId: req.principal.principalId,
+      page: 1,
+      limit: 50,
+    });
+    return res.items;
+  }
+
+  @Get('conversations/:id/messages')
+  async getConversationMessages(
+    @Param('id') id: string,
+    @Req() req: { principal: ResolvedPrincipal },
+  ) {
+    const conv = await this.conversationStorage.getById(id);
+    if (!conv) throw new NotFoundException('Conversation not found');
+    const isOwner = req.principal.isAnonymous
+      ? conv.sessionId === req.principal.sessionId
+      : conv.userId === req.principal.principalId;
+    if (!isOwner) {
+      throw new ForbiddenException('دسترسی به مکالمه کاربر دیگر مجاز نیست');
+    }
+    return conv.messages;
+  }
+}

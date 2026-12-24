@@ -1,0 +1,22 @@
+{
+  "name": "@enterprise-ai/database-abstractions",
+  "version": "1.0.0",
+  "main": "dist/src/index.js",
+  "types": "dist/src/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "npm run build && node --test dist/tests/*.spec.js"
+  },
+  "dependencies": {
+    "@enterprise-ai/shared-types": "*",
+    "mssql": "^11.0.1",
+    "mysql2": "^3.11.5",
+    "oracledb": "^6.7.0",
+    "pg": "^8.13.1"
+  },
+  "devDependencies": {
+    "@types/mssql": "^9.1.5",
+    "@types/pg": "^8.11.10",
+    "typescript": "^5.7.2"
+  }
+}
