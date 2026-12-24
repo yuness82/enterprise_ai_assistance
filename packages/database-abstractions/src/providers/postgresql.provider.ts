@@ -27,7 +27,7 @@ export class PostgreSQLProvider implements IDatabaseProvider {
       port: config.port,
       database: config.database,
       user: config.username,
-      password: config.password,
+      password: typeof config.password === 'string' ? config.password : String(config.password ?? ''),
       ssl: config.ssl ? { rejectUnauthorized: false } : false,
       connectionTimeoutMillis: config.connectionTimeoutMs ?? 5000,
       max: 10,

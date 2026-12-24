@@ -45,14 +45,18 @@ export class SetupService {
   }
 
   async testDatabaseConnection(config: DatabaseConnectionConfig) {
-    const provider = DatabaseProviderFactory.create(config.engine);
+    const normalized: DatabaseConnectionConfig = {
+      ...config,
+      password: typeof config.password === 'string' ? config.password : String(config.password ?? ''),
+    };
+    const provider = DatabaseProviderFactory.create(normalized.engine);
     try {
-      await provider.connect(config);
+      await provider.connect(normalized);
       return await provider.testConnection();
     } catch (err) {
       return {
         success: false,
-        engine: config.engine,
+        engine: normalized.engine,
         latencyMs: 0,
         error: err instanceof Error ? err.message : 'Database connection failed',
       };
@@ -62,11 +66,16 @@ export class SetupService {
   }
 
   async discoverExistingDatabase(config: DatabaseConnectionConfig) {
-    const provider = DatabaseProviderFactory.create(config.engine);
-    await provider.connect({ ...config, readOnly: true });
+    const normalized: DatabaseConnectionConfig = {
+      ...config,
+      password: typeof config.password === 'string' ? config.password : String(config.password ?? ''),
+      readOnly: true,
+    };
+    const provider = DatabaseProviderFactory.create(normalized.engine);
+    await provider.connect(normalized);
     try {
       const schemas = await provider.discoverSchemas();
-      const targetSchema = config.schema ?? schemas[0];
+      const targetSchema = normalized.schema ?? schemas[0];
       const tables = targetSchema ? await provider.discoverTables(targetSchema) : [];
       return { schemas, tables };
     } finally {
@@ -78,7 +87,11 @@ export class SetupService {
     if (this.state.identityConfig.setupCompleted) {
       throw new ForbiddenException('Setup is already completed');
     }
-    const provider = await this.state.attachProvider(config);
+    const normalized: DatabaseConnectionConfig = {
+      ...config,
+      password: typeof config.password === 'string' ? config.password : String(config.password ?? ''),
+    };
+    const provider = await this.state.attachProvider(normalized);
     const migrator = new MigrationEngine(provider);
     const report = await migrator.applyMigrations(config.schema, dryRun);
     this.state.recordAudit({

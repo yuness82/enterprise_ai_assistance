@@ -1,8 +1,36 @@
 const API = '/api/v1';
+const savedDbForm = (() => {
+  try {
+    return JSON.parse(localStorage.getItem('ai_admin_setup_db') || 'null') || {};
+  } catch {
+    return {};
+  }
+})();
+function escapeAttr(val) {
+  return String(val ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
 let state = {
   token: localStorage.getItem('ai_admin_token') || '',
   tab: 'dashboard',
   setup: null,
+  wizMode: localStorage.getItem('ai_admin_setup_mode') || 'STANDALONE',
+  dbForm: {
+    engine: savedDbForm.engine || 'POSTGRES',
+    host: savedDbForm.host || 'postgres',
+    port: savedDbForm.port || 5432,
+    database: savedDbForm.database || 'ai_assistant',
+    username: savedDbForm.username || 'ai_admin',
+    password: '',
+  },
+  adminForm: {
+    username: 'superadmin',
+    fullName: 'مدیر ارشد سیستم',
+    password: '',
+  },
   statusMsg: '',
   errorMsg: '',
   dashboard: {},
@@ -125,8 +153,8 @@ function renderSetupWizard() {
           <h3 style="font-size:14px;"><span class="step-badge">۱</span>انتخاب حالت احراز هویت</h3>
           <label>مدل هویتی سازمان</label>
           <select id="wiz-mode">
-            <option value="STANDALONE">حالت مستقل (Standalone بدون نیاز به SSO)</option>
-            <option value="SSO_INTEGRATED">متصل به SSO سازمانی</option>
+            <option value="STANDALONE" ${state.wizMode === 'STANDALONE' ? 'selected' : ''}>حالت مستقل (Standalone بدون نیاز به SSO)</option>
+            <option value="SSO_INTEGRATED" ${state.wizMode === 'SSO_INTEGRATED' ? 'selected' : ''}>متصل به SSO سازمانی</option>
           </select>
           <button class="btn" onclick="saveIdentityMode()">ثبت حالت هویتی</button>
         </div>
@@ -136,17 +164,17 @@ function renderSetupWizard() {
           <div class="grid">
             <div><label>موتور دیتابیس</label>
               <select id="db-engine">
-                <option value="POSTGRES">PostgreSQL</option>
-                <option value="MSSQL">Microsoft SQL Server</option>
-                <option value="ORACLE">Oracle Database</option>
-                <option value="MYSQL">MySQL</option>
+                <option value="POSTGRES" ${state.dbForm.engine === 'POSTGRES' ? 'selected' : ''}>PostgreSQL</option>
+                <option value="MSSQL" ${state.dbForm.engine === 'MSSQL' ? 'selected' : ''}>Microsoft SQL Server</option>
+                <option value="ORACLE" ${state.dbForm.engine === 'ORACLE' ? 'selected' : ''}>Oracle Database</option>
+                <option value="MYSQL" ${state.dbForm.engine === 'MYSQL' ? 'selected' : ''}>MySQL</option>
               </select>
             </div>
-            <div><label>میزبان (Host)</label><input id="db-host" value="postgres" /></div>
-            <div><label>پورت</label><input id="db-port" value="5432" type="number" /></div>
-            <div><label>نام دیتابیس</label><input id="db-name" value="ai_assistant" /></div>
-            <div><label>نام کاربری</label><input id="db-user" value="ai_admin" /></div>
-            <div><label>رمز عبور</label><input id="db-pass" type="password" placeholder="••••••••" /></div>
+            <div><label>میزبان (Host)</label><input id="db-host" value="${escapeAttr(state.dbForm.host)}" /></div>
+            <div><label>پورت</label><input id="db-port" value="${escapeAttr(state.dbForm.port)}" type="number" /></div>
+            <div><label>نام دیتابیس</label><input id="db-name" value="${escapeAttr(state.dbForm.database)}" /></div>
+            <div><label>نام کاربری</label><input id="db-user" value="${escapeAttr(state.dbForm.username)}" /></div>
+            <div><label>رمز عبور</label><input id="db-pass" type="password" value="${escapeAttr(state.dbForm.password)}" placeholder="••••••••" /></div>
           </div>
           <button class="btn secondary" onclick="testDb()">تست اتصال</button>
           <button class="btn secondary" onclick="initDb(true)">پیش‌نمایش مهاجرت (Dry-Run)</button>
@@ -156,9 +184,9 @@ function renderSetupWizard() {
         <div class="step-box">
           <h3 style="font-size:14px;"><span class="step-badge">۳</span>ایجاد مدیر ارشد اولیه (Super Admin)</h3>
           <div class="grid">
-            <div><label>نام کاربری</label><input id="adm-user" value="superadmin" /></div>
-            <div><label>نام کامل</label><input id="adm-name" value="مدیر ارشد سیستم" /></div>
-            <div><label>رمز عبور قوی (حداقل ۱۰ کاراکتر)</label><input id="adm-pass" type="password" placeholder="حداقل ۱۰ کاراکتر" /></div>
+            <div><label>نام کاربری</label><input id="adm-user" value="${escapeAttr(state.adminForm.username)}" /></div>
+            <div><label>نام کامل</label><input id="adm-name" value="${escapeAttr(state.adminForm.fullName)}" /></div>
+            <div><label>رمز عبور قوی (حداقل ۱۰ کاراکتر)</label><input id="adm-pass" type="password" value="${escapeAttr(state.adminForm.password)}" placeholder="حداقل ۱۰ کاراکتر" /></div>
           </div>
           <button class="btn" onclick="bootstrapAdmin()">تکمیل راه‌اندازی و ایجاد مدیر ارشد</button>
         </div>
@@ -563,44 +591,77 @@ window.doLogin = async () => {
     await loadTabData('dashboard');
   } catch (e) { state.errorMsg = e.message; render(); }
 };
+function syncWizardFormsFromDom() {
+  const wizModeEl = document.getElementById('wiz-mode');
+  if (wizModeEl) {
+    state.wizMode = wizModeEl.value;
+    localStorage.setItem('ai_admin_setup_mode', state.wizMode);
+  }
+  const dbEngineEl = document.getElementById('db-engine');
+  if (dbEngineEl) {
+    state.dbForm = {
+      engine: dbEngineEl.value,
+      host: document.getElementById('db-host').value,
+      port: Number(document.getElementById('db-port').value) || 5432,
+      database: document.getElementById('db-name').value,
+      username: document.getElementById('db-user').value,
+      password: document.getElementById('db-pass').value,
+    };
+    const { password, ...nonSecret } = state.dbForm;
+    localStorage.setItem('ai_admin_setup_db', JSON.stringify(nonSecret));
+  }
+  const admUserEl = document.getElementById('adm-user');
+  if (admUserEl) {
+    state.adminForm = {
+      username: admUserEl.value,
+      fullName: document.getElementById('adm-name').value,
+      password: document.getElementById('adm-pass').value,
+    };
+  }
+}
 window.saveIdentityMode = async () => {
+  syncWizardFormsFromDom();
+  state.statusMsg = ''; state.errorMsg = '';
   try {
-    await api('/setup/identity-mode', { method: 'POST', body: JSON.stringify({ mode: document.getElementById('wiz-mode').value }) });
+    await api('/setup/identity-mode', { method: 'POST', body: JSON.stringify({ mode: state.wizMode }) });
     state.statusMsg = 'حالت هویتی ثبت شد.'; render();
   } catch (e) { state.errorMsg = e.message; render(); }
 };
 function dbPayload() {
-  return {
-    engine: document.getElementById('db-engine').value,
-    host: document.getElementById('db-host').value,
-    port: Number(document.getElementById('db-port').value),
-    database: document.getElementById('db-name').value,
-    username: document.getElementById('db-user').value,
-    password: document.getElementById('db-pass').value,
-  };
+  syncWizardFormsFromDom();
+  return { ...state.dbForm };
 }
 window.testDb = async () => {
+  const payload = dbPayload();
+  state.statusMsg = ''; state.errorMsg = '';
   try {
-    const r = await api('/setup/database/test', { method: 'POST', body: JSON.stringify(dbPayload()) });
-    state.statusMsg = r.success ? `اتصال موفق (${r.latencyMs}ms)` : `خطا: ${r.error}`; render();
+    const r = await api('/setup/database/test', { method: 'POST', body: JSON.stringify(payload) });
+    if (r.success) {
+      state.statusMsg = `اتصال موفق (${r.latencyMs}ms)`;
+    } else {
+      state.errorMsg = `خطا: ${r.error}`;
+    }
+    render();
   } catch (e) { state.errorMsg = e.message; render(); }
 };
 window.initDb = async (dryRun) => {
+  const payload = dbPayload();
+  state.statusMsg = ''; state.errorMsg = '';
   try {
-    const r = await api('/setup/database/initialize', { method: 'POST', body: JSON.stringify({ config: dbPayload(), dryRun }) });
+    const r = await api('/setup/database/initialize', { method: 'POST', body: JSON.stringify({ config: payload, dryRun }) });
     state.statusMsg = dryRun ? `پیش‌نمایش: ${r.plan.length} جدول بررسی شد.` : `مهاجرت انجام شد (${r.appliedCount} جدول).`; render();
   } catch (e) { state.errorMsg = e.message; render(); }
 };
 window.bootstrapAdmin = async () => {
+  syncWizardFormsFromDom();
+  state.statusMsg = ''; state.errorMsg = '';
   try {
     await api('/setup/bootstrap-admin', {
       method: 'POST',
-      body: JSON.stringify({
-        username: document.getElementById('adm-user').value,
-        fullName: document.getElementById('adm-name').value,
-        password: document.getElementById('adm-pass').value,
-      }),
+      body: JSON.stringify({ ...state.adminForm }),
     });
+    localStorage.removeItem('ai_admin_setup_db');
+    localStorage.removeItem('ai_admin_setup_mode');
     state.setup.setupCompleted = true; state.statusMsg = 'راه‌اندازی تکمیل شد. اکنون وارد شوید.'; render();
   } catch (e) { state.errorMsg = e.message; render(); }
 };

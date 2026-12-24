@@ -1,9 +1,9 @@
 FROM node:22-alpine AS builder
 WORKDIR /app
-COPY package.json tsconfig.base.json ./
+COPY package.json package-lock.json tsconfig.base.json ./
 COPY packages ./packages
 COPY apps/ai-api ./apps/ai-api
-RUN npm ci --ignore-scripts && npm run build:packages && npm run build --workspace=apps/ai-api
+RUN npm ci --ignore-scripts || npm install --no-audit --no-fund --ignore-scripts && npm run build:packages && npm run build --workspace=apps/ai-api
 
 FROM node:22-alpine
 WORKDIR /app
