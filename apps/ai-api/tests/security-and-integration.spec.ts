@@ -221,6 +221,16 @@ describe('Enterprise AI API — Scenarios D, F, H Security & Integration', async
       .expect(201);
     userConversationId = chatRes.body.conversationId;
 
+    // SSE Streaming endpoint emits delta tokens and done event
+    const streamRes = await request(server)
+      .post('/api/v1/chat/stream')
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({ message: 'مانده وام پرسنلی کجاست؟', context: { applicationCode: 'LOAN' } })
+      .expect(201);
+    assert.ok(streamRes.headers['content-type'].includes('text/event-stream'));
+    assert.ok(streamRes.text.includes('event: delta'));
+    assert.ok(streamRes.text.includes('event: done'));
+
     // Public user cannot read employee's conversation (Scenario H)
     await request(server)
       .get(`/api/v1/chat/conversations/${userConversationId}/messages`)

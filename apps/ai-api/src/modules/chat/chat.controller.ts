@@ -7,8 +7,10 @@ import {
   Param,
   Post,
   Req,
+  Res,
   UseGuards,
 } from '@nestjs/common';
+import type { Response } from 'express';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import {
   ChatResponsePayload,
@@ -129,6 +131,122 @@ export class ChatController {
       latencyMs: durationMs,
       storageWarning: persisted.storageWarning,
     };
+  }
+
+  /**
+   * Streams assistant responses token-by-token over Server-Sent Events (SSE)
+   * for ChatGPT-style rapid typing in the widget.
+   */
+  @Post('stream')
+  async streamMessage(
+    @Req() req: { principal: ResolvedPrincipal },
+    @Res() res: Response,
+    @Body()
+    body: {
+      conversationId?: string;
+      message: string;
+      context?: WidgetContextHint;
+    },
+  ) {
+    const start = Date.now();
+    const appCode = (body.context?.applicationCode ?? 'GLOBAL').toUpperCase();
+    if (appCode !== 'GLOBAL' && !this.authz.canAccessApplication(req.principal, appCode)) {
+      throw new ForbiddenException(`دسترسی به دستیار سامانه ${appCode} مجاز نیست`);
+    }
+
+    if (body.conversationId) {
+      const existing = await this.conversationStorage.getById(body.conversationId);
+      if (existing) {
+        const isOwner = req.principal.isAnonymous
+          ? existing.sessionId === req.principal.sessionId
+          : existing.userId === req.principal.principalId;
+        if (!isOwner) {
+          throw new ForbiddenException('دسترسی به مکالمه کاربر دیگر مجاز نیست');
+        }
+      }
+    }
+
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.flushHeaders?.();
+
+    const writeEvent = (event: string, data: unknown) => {
+      res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    };
+
+    const scope = this.authz.computeRetrievalScope(req.principal, appCode);
+    const navSuggestions = this.registry.resolveNavigation(req, {
+      query: body.message,
+      applicationCode: appCode === 'GLOBAL' ? undefined : appCode,
+    });
+
+    let answer = 'پاسخ معتبری در منابع مجاز یافت نشد.';
+    let citations: ChatResponsePayload['citations'] = [];
+
+    try {
+      const ragResp = await fetch(`${this.ragUrl}/query`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          query: body.message,
+          application_code: appCode,
+          scope_filter: {
+            allowed_classifications: scope.allowedClassifications,
+            allowed_application_codes: scope.allowedApplicationCodes,
+            public_only: scope.publicOnly,
+          },
+          rag_config: this.state.ragConfig,
+        }),
+      });
+      if (ragResp.ok) {
+        const ragData = (await ragResp.json()) as {
+          answer: string;
+          citations: ChatResponsePayload['citations'];
+        };
+        answer = ragData.answer;
+        citations = ragData.citations ?? [];
+      }
+    } catch {
+      if (navSuggestions.length > 0) {
+        answer = `برای این موضوع می‌توانید به مسیر «${navSuggestions[0].title}» (${navSuggestions[0].route}) مراجعه کنید.`;
+      }
+    }
+
+    // Stream word/token chunks rapidly for smooth ChatGPT-style typing
+    const tokens = answer.match(/\S+\s*/g) ?? [answer];
+    for (const token of tokens) {
+      writeEvent('delta', { delta: token });
+      await new Promise((resolve) => setTimeout(resolve, 18));
+    }
+
+    const durationMs = Date.now() - start;
+    const appMeta = this.state.applications.get(appCode);
+    const persisted = await this.conversationStorage.persistExchange({
+      conversationId: body.conversationId,
+      principal: req.principal,
+      applicationCode: appCode,
+      applicationName: appMeta?.name,
+      userMessage: body.message,
+      assistantMessage: answer,
+      responseDurationMs: durationMs,
+      modelId: this.state.modelConfig.activeLlmModel,
+      citations,
+      navigationSuggestions: navSuggestions,
+      contextMetadata: body.context ? { ...body.context } : undefined,
+      language: 'fa',
+    });
+
+    writeEvent('done', {
+      conversationId: persisted.conversationId,
+      messageId: persisted.assistantMessageId,
+      citations,
+      navigationSuggestions: navSuggestions,
+      principalType: req.principal.principalType,
+      latencyMs: durationMs,
+      storageWarning: persisted.storageWarning,
+    });
+    res.end();
   }
 
   @Get('conversations')

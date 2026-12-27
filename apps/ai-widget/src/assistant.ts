@@ -61,11 +61,25 @@ export class EnterpriseAiAssistantElement extends HTMLElement {
   private async sendMessage(text: string) {
     if (!text.trim()) return;
     this.messages.push({ role: 'USER', text });
+    const assistantMsg: {
+      role: 'USER' | 'ASSISTANT';
+      text: string;
+      citations?: Array<{ title: string; page?: number; section?: string }>;
+      navs?: Array<{ title: string; route: string; fullUrl?: string }>;
+    } = { role: 'ASSISTANT', text: '' };
+    this.messages.push(assistantMsg);
     this.render();
+
+    const messagesEl = this.root.querySelector('.messages');
+    const allBubbles = this.root.querySelectorAll('.msg.assistant .msg-text');
+    const activeBubble = allBubbles[allBubbles.length - 1] as HTMLElement | undefined;
+    if (activeBubble) {
+      activeBubble.classList.add('typing');
+    }
 
     try {
       const authToken = await this.ensureSession();
-      const resp = await fetch(`${this.apiBase}/chat/message`, {
+      const resp = await fetch(`${this.apiBase}/chat/stream`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -84,23 +98,44 @@ export class EnterpriseAiAssistantElement extends HTMLElement {
         }),
       });
 
-      if (!resp.ok) {
+      if (!resp.ok || !resp.body) {
         throw new Error(`خطا در ارتباط با دستیار (${resp.status})`);
       }
 
-      const data = await resp.json();
-      this.conversationId = data.conversationId;
-      this.messages.push({
-        role: 'ASSISTANT',
-        text: data.answer,
-        citations: data.citations,
-        navs: data.navigationSuggestions,
-      });
+      const reader = resp.body.getReader();
+      const decoder = new TextDecoder('utf-8');
+      let buffer = '';
+
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+
+        const frames = buffer.split('\n\n');
+        buffer = frames.pop() ?? '';
+
+        for (const frame of frames) {
+          const eventMatch = frame.match(/^event:\s*(.+)$/m);
+          const dataMatch = frame.match(/^data:\s*(.+)$/m);
+          if (!dataMatch) continue;
+          const eventName = eventMatch ? eventMatch[1].trim() : 'message';
+          const payload = JSON.parse(dataMatch[1]);
+
+          if (eventName === 'delta' && payload.delta) {
+            assistantMsg.text += payload.delta;
+            if (activeBubble) {
+              activeBubble.textContent = assistantMsg.text;
+              if (messagesEl) messagesEl.scrollTop = messagesEl.scrollHeight;
+            }
+          } else if (eventName === 'done') {
+            this.conversationId = payload.conversationId;
+            assistantMsg.citations = payload.citations;
+            assistantMsg.navs = payload.navigationSuggestions;
+          }
+        }
+      }
     } catch (err) {
-      this.messages.push({
-        role: 'ASSISTANT',
-        text: err instanceof Error ? err.message : 'خطای غیرمنتظره رخ داد.',
-      });
+      assistantMsg.text = err instanceof Error ? err.message : 'خطای غیرمنتظره رخ داد.';
     }
     this.render();
   }
@@ -131,6 +166,8 @@ export class EnterpriseAiAssistantElement extends HTMLElement {
         .msg { max-width: 85%; padding: 10px 12px; border-radius: 12px; font-size: 13px; line-height: 1.6; }
         .msg.user { align-self: flex-start; background: #1d4ed8; color: #fff; }
         .msg.assistant { align-self: flex-end; background: #fff; color: #0f172a; border: 1px solid #e2e8f0; }
+        .msg-text.typing::after { content: '▊'; display: inline-block; margin-right: 4px; animation: blink 0.8s infinite; color: #2563eb; }
+        @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
         .cites, .navs { margin-top: 8px; padding-top: 6px; border-top: 1px dashed #cbd5e1; font-size: 11px; }
         .nav-btn {
           display: inline-block; margin: 3px 0 0 4px; padding: 4px 8px; border-radius: 6px;
@@ -152,7 +189,7 @@ export class EnterpriseAiAssistantElement extends HTMLElement {
             .map(
               (m) => `
             <div class="msg ${m.role.toLowerCase()}">
-              <div>${m.text}</div>
+              <div class="msg-text">${m.text}</div>
               ${
                 m.citations && m.citations.length
                   ? `<div class="cites">منابع: ${m.citations.map((c) => `${c.title} (ص ${c.page ?? 1})`).join('، ')}</div>`
