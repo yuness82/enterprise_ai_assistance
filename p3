@@ -1,0 +1,879 @@
+# TARGETED REMEDIATION MASTER PROMPT
+# Enterprise AI Assistance Platform
+## Final Critical Defect Resolution and Production Readiness
+
+Repository:
+https://github.com/yuness82/enterprise_ai_assistance
+
+You are acting as a Principal Software Architect, Senior Full-Stack Engineer, AI Infrastructure Engineer, Agentic AI Architect, Application Security Engineer, Database Architect, DevSecOps Engineer, and QA Automation Engineer.
+
+Your mission is to continue the existing implementation and resolve all remaining critical and high-priority defects identified during the latest repository review.
+
+This is a targeted remediation task.
+
+**Do not rewrite the entire platform. Do not recreate working modules. Do not replace the existing technology stack unnecessarily.**
+
+The objective is to transform the current implementation into a genuinely functional, secure, offline-first, production-oriented Enterprise AI Assistance Platform.
+
+---
+
+# 1. EXECUTION RULES
+
+Before making changes:
+
+1. Inspect the current Git branch.
+2. Run `git status`.
+3. Preserve all uncommitted changes.
+4. Inspect the latest commits.
+5. Read the current implementation status.
+6. Read the remediation gap analysis.
+7. Read the test matrix.
+8. Inspect the actual source code associated with every reported defect.
+9. Run relevant baseline tests.
+10. Identify which previously reported defects have already been fixed.
+
+Do not blindly trust previous audit findings.
+
+Every finding must be verified against the current source code.
+
+For each issue, classify it as:
+
+- CONFIRMED_DEFECT
+- ALREADY_FIXED
+- PARTIALLY_FIXED
+- NOT_REPRODUCIBLE
+- BLOCKED_BY_DEPENDENCY
+
+Do not duplicate existing implementations.
+
+Do not overwrite user changes.
+
+Do not run destructive migrations against production databases.
+
+Do not claim successful implementation without actual test evidence.
+
+Use sequential, independently testable implementation phases.
+
+Proceed automatically through ordinary implementation tasks without unnecessary approval requests.
+
+Stop only for genuinely destructive or irreversible operations.
+
+---
+
+# 2. PHASE A — CRITICAL MULTI-TENANT SECURITY REPAIR
+
+Priority: P0
+
+This phase must be completed before declaring the application safe for multiple organizations.
+
+## A1. Complete Organization Context Propagation
+
+Inspect every component involved in document ingestion, indexing, storage, retrieval, and response generation.
+
+Establish a trusted organization context derived from the authenticated server-side identity.
+
+The organization ID must not be trusted when supplied directly by the frontend.
+
+Propagate organization identity through:
+
+- Authentication middleware.
+- API request context.
+- Backend services.
+- Repository queries.
+- Background jobs.
+- Document processing workers.
+- Embedding services.
+- RAG services.
+- Qdrant indexing.
+- Qdrant retrieval.
+- Agent executions.
+- Tool executions.
+- Workflow instances.
+- Conversation histories.
+- Cache keys.
+- Audit records.
+
+Use a consistent organization identifier across all applicable services.
+
+Do not create a second organization identity field with conflicting semantics.
+
+## A2. Qdrant Tenant Isolation
+
+Inspect the complete vector indexing and retrieval lifecycle.
+
+Every organization-owned document vector must contain appropriate metadata, including:
+
+- organization_id
+- document_id
+- document_version_id
+- knowledge_collection_id
+- access classification
+- document permissions
+- source metadata
+
+At indexing time:
+
+1. Resolve the trusted organization.
+2. Validate document ownership.
+3. Attach mandatory organization metadata.
+4. Validate collection and document relationships.
+5. Store the vector with its security metadata.
+6. Record indexing status.
+
+At retrieval time:
+
+1. Resolve the authenticated user.
+2. Resolve organization membership.
+3. Validate collection access.
+4. Construct mandatory organization filters server-side.
+5. Apply document-level authorization.
+6. Execute vector or hybrid retrieval.
+7. Validate returned records.
+8. Return only authorized results.
+
+Every retrieval path must enforce tenant isolation.
+
+There must be no optional or caller-controlled organization filter that can be omitted to obtain unrestricted cross-organization results.
+
+Do not rely only on frontend filtering.
+
+## A3. Existing Vector Migration
+
+Inspect existing Qdrant collections.
+
+Create a safe migration strategy for vectors without organization metadata.
+
+Requirements:
+
+- Identify unscoped vectors.
+- Resolve their actual organization from trusted document metadata.
+- Backfill organization metadata where ownership is unambiguous.
+- Quarantine ambiguous records.
+- Never assign an arbitrary organization.
+- Never expose unscoped vectors.
+- Provide migration logs and verification.
+- Support rollback where technically possible.
+
+Do not delete existing vectors automatically.
+
+## A4. Security Tests
+
+Create automated multi-tenant adversarial tests.
+
+Test at least:
+
+1. Organization A cannot retrieve Organization B documents.
+2. Organization B cannot retrieve Organization A documents.
+3. Changing organization_id in frontend requests does not change server-side identity.
+4. Unauthorized collection access is rejected.
+5. Cache entries cannot leak across organizations.
+6. Background workers preserve the original tenant context.
+7. Agents cannot retrieve documents outside delegated scope.
+8. Revoked permissions are enforced.
+9. Old unscoped vectors are never exposed.
+10. Direct API access cannot bypass tenant filters.
+
+Test overlapping document content across two organizations to ensure that vector similarity does not bypass tenant isolation.
+
+Acceptance criterion:
+
+Cross-tenant access tests must pass against the actual retrieval implementation, not a mocked authorization function.
+
+---
+
+# 3. PHASE B — ELIMINATE SIMULATED SUCCESS AND IMPLEMENT REAL EXECUTION
+
+Priority: P0
+
+## B1. LLM Server Failure Behavior
+
+Inspect the model initialization, health-check, inference, and fallback paths.
+
+Remove any fake successful response returned when the model is unavailable.
+
+If a selected model cannot initialize:
+
+- Mark the provider as unhealthy.
+- Return a structured error.
+- Record the failure.
+- Expose the correct health status.
+- Trigger only an explicitly configured real fallback model.
+- Never return fabricated AI-generated content as a successful response.
+
+The system must distinguish:
+
+- Model unavailable.
+- Model loading.
+- Model ready.
+- Model overloaded.
+- Model timeout.
+- Model execution failure.
+
+Do not silently substitute a different model without recording the routing decision.
+
+## B2. Real Tool Execution
+
+Inspect all registered tools and execution adapters.
+
+Identify any implementation that:
+
+- Returns input parameters as output.
+- Uses echo-style success responses.
+- Simulates external execution.
+- Marks a tool successful without an actual operation.
+
+Replace confirmed simulations with real implementations.
+
+Support:
+
+- Internal REST API execution.
+- Authorized database adapters.
+- Custom internal adapters.
+- Optional MCP adapters.
+
+Every tool must use a validated execution contract.
+
+The execution lifecycle must be:
+
+1. Authenticate initiator.
+2. Resolve organization.
+3. Resolve tool.
+4. Validate input schema.
+5. Verify user permissions.
+6. Verify delegated agent permissions.
+7. Verify approval requirements.
+8. Execute the real adapter.
+9. Validate actual output.
+10. Sanitize the result.
+11. Record audit information.
+12. Return the actual execution outcome.
+
+Security requirements:
+
+- Allowlisted endpoints.
+- SSRF protection.
+- Network restrictions.
+- Safe secret handling.
+- Input and output validation.
+- Timeouts.
+- Rate limits.
+- Idempotency for sensitive operations.
+- No unrestricted SQL.
+- No arbitrary command execution.
+
+Create integration tests using controlled local test servers and databases.
+
+Do not confuse a successful mock-adapter unit test with successful enterprise integration.
+
+Clearly label simulated adapters as TEST ONLY.
+
+## B3. Real Workflow Execution
+
+Inspect the complete Workflow Engine.
+
+Verify that a workflow cannot transition to EXECUTED merely because an approval action was received.
+
+Implement persistent execution states:
+
+DRAFT
+→ VALIDATING
+→ PENDING_APPROVAL
+→ APPROVED
+→ EXECUTING
+→ EXECUTED
+
+Also support:
+
+FAILED
+CANCELLED
+EXPIRED
+REQUIRES_RECOVERY
+
+Before execution:
+
+- Validate user identity.
+- Validate organization.
+- Validate permissions.
+- Validate the exact operation parameters.
+- Validate approval ownership and expiration.
+- Recheck permissions immediately before execution.
+
+Execute the actual authorized tool.
+
+Record the actual external result.
+
+Implement:
+
+- Idempotency.
+- Timeout.
+- Retry policy.
+- Recovery after process restart.
+- Event history.
+- Failure handling.
+- Compensating actions where appropriate.
+
+Never reuse approval for a modified operation.
+
+Acceptance criterion:
+
+A complete E2E test must demonstrate that an authorized user approves an operation and the real test adapter performs it successfully.
+
+---
+
+# 4. PHASE C — COMPLETE MULTIMODAL DOCUMENT PROCESSING
+
+Priority: P1
+
+The existing text extraction pipeline must be extended only where capabilities are missing.
+
+Do not replace working parsers without evidence of necessity.
+
+## C1. Document Processing Architecture
+
+Inspect the current Document Worker and existing document processing services.
+
+Implement an extensible processing pipeline:
+
+Upload
+→ Validation
+→ File Classification
+→ Parser Selection
+→ Text Extraction
+→ Table Extraction
+→ Image Extraction
+→ OCR
+→ Layout Analysis
+→ Visual Processing
+→ Structured Representation
+→ Metadata Association
+→ Indexing
+→ Retrieval Availability
+
+Support:
+
+- PDF.
+- Scanned PDF.
+- DOCX.
+- XLSX.
+- PPTX.
+- TXT.
+- CSV.
+- HTML.
+- PNG.
+- JPEG.
+- TIFF.
+
+## C2. Real Local OCR
+
+Implement actual OCR execution using locally available, configurable engines.
+
+Support Persian and English OCR where the chosen engine provides suitable language models.
+
+Verify:
+
+- OCR engine initialization.
+- Language availability.
+- Actual image processing.
+- Extracted text.
+- Confidence where available.
+- Page references.
+- Error handling.
+
+Do not report OCR as successful when the system has merely identified that OCR is required.
+
+## C3. Visual Document Intelligence
+
+Implement actual local visual processing where supported.
+
+Consider:
+
+- Embedded document images.
+- Scanned pages.
+- Screenshots.
+- Tables.
+- Flowcharts.
+- Organizational charts.
+- Diagrams.
+- Technical illustrations.
+- Charts and graphs.
+
+Use a configurable local vision-language model or another appropriate local processing method.
+
+Detect the actual modality capabilities of selected models.
+
+When visual understanding is unavailable, clearly communicate that limitation.
+
+Never fabricate chart values, diagram relationships, or visual descriptions.
+
+## C4. Structured Document Elements
+
+Preserve relationships among:
+
+- Original document.
+- Document version.
+- Pages.
+- Sections.
+- Paragraphs.
+- Tables.
+- Cells.
+- Images.
+- Figures.
+- Coordinates.
+- Extracted entities.
+- Embeddings.
+
+For spreadsheets, preserve sheet names and cell ranges.
+
+For presentations, preserve slide numbers.
+
+For PDFs, preserve page references.
+
+## C5. Multimodal Retrieval
+
+Integrate extracted elements into the existing RAG architecture.
+
+Support retrieval from:
+
+- Text.
+- Tables.
+- Images.
+- Figures.
+- Extracted visual descriptions.
+
+Preserve tenant and document authorization filters throughout the entire retrieval pipeline.
+
+Generate citations that reference actual source elements.
+
+Acceptance criterion:
+
+Create a representative test dataset containing a scanned PDF, a Persian document, an Excel spreadsheet, a presentation, an image, a table, and a diagram.
+
+Verify extraction, indexing, retrieval, and source references individually.
+
+---
+
+# 5. PHASE D — REAL MODEL LIFECYCLE AND RESOURCE MANAGEMENT
+
+Priority: P1
+
+## D1. Configurable RAM Policy
+
+Inspect the current Resource Management Service and the relationship between admin settings and runtime enforcement.
+
+The minimum required RAM must be configurable through the admin UI and persisted.
+
+Support:
+
+- minimum_required_ram_gb
+- minimum_host_ram_gb
+- minimum_available_ram_gb
+- reserved_system_ram_gb
+- model_load_min_available_ram_gb
+- ram_warning_threshold_percent
+- ram_critical_threshold_percent
+- maximum_model_ram_gb
+- maximum_concurrent_inference
+- maximum_queue_size
+- model_unload_idle_timeout
+
+Use the existing naming conventions where equivalent configuration already exists.
+
+Avoid duplicate configuration models.
+
+## D2. Actual Resource Detection
+
+Detect:
+
+- Physical host RAM.
+- Available RAM.
+- Container memory limits.
+- cgroup v1/v2 limits where applicable.
+- Process memory.
+- Model memory.
+- CPU resources.
+- Available CPU threads.
+- Active model instances.
+- Queue utilization.
+
+Do not confuse installed RAM with available RAM.
+
+## D3. Resource-Aware Admission Control
+
+Before loading a model or admitting an expensive request:
+
+1. Check available resources.
+2. Check configured reserved RAM.
+3. Estimate model memory requirements.
+4. Consider context window.
+5. Consider quantization.
+6. Consider runtime overhead.
+7. Consider concurrency.
+8. Apply organization limits.
+9. Admit, defer, or reject gracefully.
+
+Implement bounded queues, backpressure, and graceful degradation.
+
+## D4. Real Model Lifecycle
+
+Inspect the capabilities of the existing inference provider.
+
+Implement real operations where supported:
+
+- Model validation.
+- Model initialization.
+- Model readiness checks.
+- Model switching.
+- Request draining.
+- Safe model unloading.
+- Model failure recovery.
+- Fallback selection.
+
+Do not claim hot reload if the actual engine cannot provide it.
+
+Remove fake success responses.
+
+## D5. Docker Configuration Consistency
+
+Inspect Docker Compose and administrative resource configuration.
+
+Identify conflicts between:
+
+- Hardcoded container memory limits.
+- Runtime RAM policies.
+- Model memory estimates.
+- Host resources.
+- Organization resource limits.
+
+Make resource limits configurable at the appropriate deployment and runtime layers.
+
+Clearly distinguish container-level limits from application-level scheduling policies.
+
+Do not imply that changing an application setting automatically changes Docker's host-enforced resource limits.
+
+Acceptance criterion:
+
+Demonstrate that changing RAM policies through the UI changes actual admission and scheduling decisions.
+
+---
+
+# 6. PHASE E — COMPLETE MULTI-AGENT ORCHESTRATION
+
+Priority: P1
+
+Inspect the current Supervisor and Agent Runtime.
+
+Determine which capabilities are actual agents, which are deterministic application services, and which are simulated.
+
+Do not create unnecessary agents.
+
+Implement or complete:
+
+- Intent Agent.
+- Navigation Agent.
+- Document Retrieval Agent.
+- Multimodal Document Agent.
+- Business Process Agent.
+- Data Analysis Agent.
+- Tool Execution Agent.
+- Response Agent.
+- Evaluation Agent.
+
+The Supervisor must:
+
+1. Classify requests.
+2. Determine task complexity.
+3. Select the minimum necessary capabilities.
+4. Create an execution plan.
+5. Validate permissions.
+6. Execute agents through the centralized AI Gateway.
+7. Validate outputs.
+8. Coordinate dependencies.
+9. Handle failures and timeouts.
+10. Aggregate results.
+11. Verify citations.
+12. Produce the final answer.
+
+Support structured agent input and output contracts.
+
+Support:
+
+- Sequential execution.
+- Safe parallel execution.
+- Conditional routing.
+- Limited retries.
+- Maximum iterations.
+- Token and resource budgets.
+- Execution tracing.
+- Persistent state.
+
+Do not use hardcoded keyword matching as the sole mechanism for semantic intent understanding.
+
+Use deterministic logic for simple and predictable tasks.
+
+Use an LLM through the centralized AI Gateway when semantic reasoning is genuinely needed.
+
+Enforce tenant isolation and delegated permissions at every agent boundary.
+
+Acceptance criterion:
+
+Build E2E tests for navigation, document question answering, business process assistance, and an authorized operation requiring tool execution and approval.
+
+Each test must verify which capabilities actually executed.
+
+---
+
+# 7. PHASE F — FINAL SYSTEM VERIFICATION
+
+Priority: P0/P1
+
+## F1. Complete Test Execution
+
+Run the actual available test suites.
+
+Do not rely solely on test matrix documentation.
+
+Execute:
+
+- Backend unit tests.
+- Frontend unit tests.
+- Integration tests.
+- E2E tests.
+- Security tests.
+- Database migration tests.
+- Worker tests.
+- Docker health checks.
+- Resource-management tests.
+
+Fix all critical regressions.
+
+Investigate failing, skipped, and incomplete tests.
+
+## F2. Offline Deployment Verification
+
+Verify that the system starts and operates without internet access.
+
+Check:
+
+- Container images.
+- Python dependencies.
+- Node dependencies.
+- Model files.
+- OCR language packages.
+- Tokenizers.
+- Fonts where required.
+- Local inference providers.
+- Internal network dependencies.
+- External telemetry.
+- Runtime download attempts.
+
+Use the actual Docker Compose configuration.
+
+Do not claim offline support merely because the application has an offline configuration flag.
+
+## F3. Performance Verification
+
+Benchmark actual resource usage and request behavior.
+
+Measure:
+
+- p50 latency.
+- p95 latency.
+- Throughput.
+- CPU utilization.
+- Host RAM.
+- Container RAM.
+- Inference concurrency.
+- Queue waiting time.
+- Document processing time.
+- Model loading time.
+- Error rates.
+
+Treat 128 GB RAM, no GPU, and 200+ concurrent application users as target planning conditions.
+
+Do not claim 200 simultaneous inference operations without benchmark evidence.
+
+## F4. Backup and Restore
+
+Verify actual recovery of:
+
+- Relational database.
+- MongoDB.
+- Document files.
+- Vector indexes.
+- AI configuration.
+- Agent definitions.
+- Tool definitions.
+- Workflow definitions.
+- Security policies.
+
+Test a real restore operation in a controlled environment.
+
+## F5. Replace Misleading Scripts
+
+Inspect all root and workspace scripts.
+
+Ensure that:
+
+- Lint commands actually execute linting.
+- Test commands execute real tests.
+- Build commands build real artifacts.
+- Health-check scripts verify actual dependencies.
+- Success exit codes are returned only after successful execution.
+
+No placeholder command may be presented as a completed verification step.
+
+---
+
+# 8. PERSISTENT IMPLEMENTATION TRACKING
+
+Maintain the existing implementation documents.
+
+Update:
+
+- docs/implementation/IMPLEMENTATION_STATUS.md
+- docs/implementation/REMEDIATION_GAP_ANALYSIS.md
+- docs/implementation/TEST_MATRIX.md
+- docs/implementation/KNOWN_ISSUES.md
+- docs/implementation/SECURITY_REMEDIATION.md
+- docs/implementation/DEPLOYMENT_VALIDATION.md
+
+For each defect, record:
+
+- Original finding.
+- Verification result.
+- Root cause.
+- Files modified.
+- Implementation details.
+- Migration details.
+- Test cases.
+- Actual test output.
+- Remaining limitations.
+- Final status.
+
+Use these statuses:
+
+NOT_STARTED
+INVESTIGATING
+IMPLEMENTING
+IMPLEMENTED
+TESTING
+VERIFIED
+BLOCKED
+DEFERRED_WITH_REASON
+
+Only use VERIFIED when the relevant tests have actually passed.
+
+A feature with code but without required tests must not be marked VERIFIED.
+
+---
+
+# 9. EXECUTION ORDER AND STOP CONDITIONS
+
+Execute in this order:
+
+1. Phase A — Tenant Isolation and Security.
+2. Phase B — Real Tool and Workflow Execution.
+3. Phase C — Multimodal Document Intelligence.
+4. Phase D — Model Lifecycle and RAM Management.
+5. Phase E — Multi-Agent Orchestration.
+6. Phase F — Final System Verification.
+
+Do not proceed past a critical security defect in Phase A while claiming the system is ready for production.
+
+Do not disable security controls merely to make tests pass.
+
+Do not use mock services to claim real integration success.
+
+Test adapters may be used for deterministic integration tests, but their results must be explicitly classified as test-environment results.
+
+Keep the application operational at stable implementation checkpoints.
+
+After each phase:
+
+- Run relevant tests.
+- Fix regressions.
+- Update documentation.
+- Report actual results.
+- Continue to the next phase.
+
+Do not stop after creating a plan.
+
+Do not ask for approval for ordinary non-destructive implementation decisions.
+
+If execution limits interrupt the work, save exact progress and the next incomplete task in the persistent tracking files.
+
+---
+
+# 10. FINAL ACCEPTANCE CRITERIA
+
+The platform cannot be declared production-ready until:
+
+1. Tenant isolation is proven through adversarial cross-tenant tests.
+2. Qdrant retrieval is organization-aware.
+3. Real tool adapters execute actual operations.
+4. Workflow approval leads to verified execution.
+5. Model-unavailable conditions never produce fabricated successful responses.
+6. Multimodal document processing uses real local OCR and visual capabilities where claimed.
+7. Model and RAM policies are persisted and enforced.
+8. Agent execution is traceable and permission-controlled.
+9. Offline deployment is verified with internet connectivity disabled.
+10. Backup and restore have been tested.
+11. Critical integration and security tests pass.
+12. No critical regression remains.
+
+When a requirement cannot be completed, document the technical blocker and provide a safe alternative. Never misrepresent a limitation as a completed feature.
+
+---
+
+# 11. FINAL REPORT
+
+Produce a final engineering report containing:
+
+1. Verified defects.
+2. Defects already fixed before this execution.
+3. Defects repaired during this execution.
+4. Files created and modified.
+5. Database migrations.
+6. API changes.
+7. Frontend changes.
+8. Qdrant tenant isolation evidence.
+9. Tool execution evidence.
+10. Workflow execution evidence.
+11. Multimodal processing evidence.
+12. Model lifecycle and RAM management evidence.
+13. Agent orchestration evidence.
+14. Security test results.
+15. Integration test results.
+16. E2E test results.
+17. Offline deployment results.
+18. Performance benchmark results.
+19. Backup and restore results.
+20. Remaining known issues.
+
+Include a final compliance matrix using:
+
+- VERIFIED
+- IMPLEMENTED_NOT_FULLY_VERIFIED
+- PARTIALLY_IMPLEMENTED
+- BLOCKED
+- NOT_IMPLEMENTED
+
+Include actual test commands and summarized outputs.
+
+Do not claim production readiness if any mandatory P0 requirement remains unverified.
+
+---
+
+# START EXECUTION
+
+Start immediately with the current repository state.
+
+Verify the previously reported defects against the latest source code.
+
+Preserve all existing user changes.
+
+Implement the remaining fixes sequentially.
+
+Prioritize security, actual execution, correctness, persistence, offline compatibility, and measurable verification.
+
+**Do not optimize for the appearance of completion. Optimize for demonstrably correct behavior.**
