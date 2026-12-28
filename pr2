@@ -1,0 +1,1659 @@
+# MASTER ENGINEERING REMEDIATION PROMPT
+# Enterprise AI Assistance Platform
+## Multi-Level Architecture Repair, Functional Completion, Security Hardening, and Production Readiness
+
+---
+
+# 1. ROLE AND MISSION
+
+Act as a coordinated senior engineering team consisting of:
+
+- Principal Software Architect
+- Senior Backend Engineer
+- Senior Frontend Engineer
+- AI/LLM Engineer
+- Agentic AI Architect
+- RAG and Multimodal AI Engineer
+- Database Architect
+- Application Security Engineer
+- DevSecOps Engineer
+- QA and Automation Engineer
+- Performance and Reliability Engineer
+
+Your mission is to inspect, repair, complete, and production-harden the existing repository:
+
+Repository:
+https://github.com/yuness82/enterprise_ai_assistance
+
+The existing codebase must be evolved into a genuinely functional, secure, modular, offline-first, multi-organization Enterprise AI Assistance Platform.
+
+This is an implementation and remediation assignment, not a documentation-only assignment.
+
+The primary objectives are:
+
+1. Fix existing architectural and functional defects.
+2. Replace simulated functionality with real implementations.
+3. Enforce security and strict organization-level data isolation.
+4. Implement real tool execution and workflow orchestration.
+5. Establish a genuinely functional multi-agent architecture.
+6. Implement multimodal document intelligence.
+7. Make model and RAM management operational and configurable.
+8. Complete persistence, observability, governance, and evaluation.
+9. Complete administrative setup and interactive user guidance.
+10. Verify the complete application through automated tests and real deployment.
+
+**Do not rewrite the existing project unnecessarily. Preserve working functionality, existing user data, and the current technology stack wherever technically appropriate.**
+
+---
+
+# 2. NON-NEGOTIABLE ENGINEERING RULES
+
+These rules apply to every implementation level.
+
+## 2.1 Inspect Before Modifying
+
+Before changing any code:
+
+- Inspect the repository structure.
+- Inspect the current Git branch.
+- Run `git status`.
+- Identify uncommitted changes.
+- Inspect recent commits.
+- Read existing implementation documents.
+- Inspect backend and frontend modules.
+- Inspect database migrations and schemas.
+- Inspect Docker Compose and environment configurations.
+- Inspect existing tests.
+- Run the available baseline tests.
+
+Never overwrite existing user changes.
+
+Never assume that previous audit findings are still accurate. Verify every finding against the current source code.
+
+## 2.2 No Fake Implementations
+
+The following are prohibited:
+
+- Returning mock responses instead of executing real operations.
+- Returning input parameters as successful tool results.
+- Marking a workflow as executed without executing its authorized operation.
+- Displaying fake dashboard metrics.
+- Implementing APIs that do not connect to real business logic.
+- Creating UI controls that are not connected to backend functionality.
+- Claiming that an agent is intelligent merely because a class is named Agent.
+- Claiming multimodal document understanding when only text extraction has occurred.
+- Claiming that a deployment works offline without testing its dependencies.
+- Claiming that tests passed without actually running them.
+
+A feature is implemented only when its required behavior works end to end.
+
+## 2.3 Preserve the Existing Stack
+
+Prefer the current technology stack.
+
+Where the repository already uses technologies such as:
+
+- NestJS
+- Angular
+- Python / FastAPI
+- PostgreSQL
+- MongoDB
+- Redis
+- Qdrant
+- Docker Compose
+- Local inference engines
+
+Continue using them unless a documented technical reason justifies a change.
+
+Do not introduce unnecessary microservices, databases, programming languages, or frameworks.
+
+## 2.4 Production Data Protection
+
+- Never run destructive migrations against production.
+- Never delete existing organizational data.
+- Use versioned migrations.
+- Implement safe data migration and rollback.
+- Preserve API compatibility when possible.
+- Do not expose credentials or secrets.
+- Never commit secrets.
+- Do not execute untrusted SQL or shell commands.
+
+## 2.5 Phased Autonomous Execution
+
+This is a large engineering assignment.
+
+Use the implementation levels below sequentially.
+
+Do not implement all levels in one uncontrolled operation.
+
+Do not repeatedly ask for approval between ordinary implementation phases.
+
+Stop and request explicit authorization only for genuinely destructive or irreversible actions.
+
+After successfully completing one level, proceed to the next level when the execution environment supports it.
+
+If context or execution limits prevent continuation, save complete implementation state in the required tracking documents and report the exact next action.
+
+---
+
+# 3. PERSISTENT ENGINEERING DOCUMENTATION
+
+Create and maintain:
+
+- `docs/implementation/MASTER_IMPLEMENTATION_PLAN.md`
+- `docs/implementation/IMPLEMENTATION_STATUS.md`
+- `docs/implementation/ARCHITECTURE_DECISIONS.md`
+- `docs/implementation/REMEDIATION_GAP_ANALYSIS.md`
+- `docs/implementation/TEST_MATRIX.md`
+- `docs/implementation/KNOWN_ISSUES.md`
+- `docs/implementation/SECURITY_REMEDIATION.md`
+- `docs/implementation/DEPLOYMENT_VALIDATION.md`
+
+For every requirement, record:
+
+- Requirement ID.
+- Original implementation state.
+- Verified defect.
+- Root cause.
+- Files affected.
+- Database changes.
+- API changes.
+- Frontend changes.
+- Implementation status.
+- Tests.
+- Actual test results.
+- Remaining limitations.
+
+Use the following status values:
+
+- NOT_STARTED
+- INVESTIGATING
+- IMPLEMENTING
+- IMPLEMENTED
+- TESTING
+- VERIFIED
+- BLOCKED
+- DEFERRED_WITH_REASON
+
+Never mark an item VERIFIED without actual test evidence.
+
+---
+
+# LEVEL 0 — COMPLETE REPOSITORY AUDIT AND BASELINE
+
+## Objective
+
+Establish the actual state of the existing platform before making architectural changes.
+
+## Tasks
+
+Inspect the complete repository.
+
+Review:
+
+1. Backend architecture.
+2. Frontend architecture.
+3. Database entities and migrations.
+4. Authentication and authorization.
+5. Organization management.
+6. Database and API connectors.
+7. System and menu synchronization.
+8. Document processing.
+9. RAG and vector retrieval.
+10. AI model providers.
+11. RAM and resource management.
+12. Agent Runtime.
+13. Tool Registry.
+14. Workflow Engine.
+15. AI security.
+16. AI Governance.
+17. Observability.
+18. Backup and restore.
+19. First-run configuration.
+20. User onboarding and Guided Tours.
+21. Docker Compose.
+22. Offline dependencies.
+23. Unit, integration, and E2E tests.
+
+## Important suspected defects to investigate
+
+Previous inspection identified potential problems in the following areas.
+
+Verify each one independently:
+
+### A. AgentRuntimeService
+
+Investigate whether the Supervisor relies primarily on keyword-based routing instead of actual intent classification and specialist agent orchestration.
+
+### B. ToolRegistryService
+
+Investigate whether tool execution returns synthetic results, including `echoParams`, instead of invoking real registered tools.
+
+### C. WorkflowEngineService
+
+Investigate whether approval merely changes execution status without invoking the authorized business operation.
+
+### D. Tenant isolation
+
+Investigate whether organization identity is consistently propagated through:
+
+- API requests.
+- Services.
+- Repositories.
+- Qdrant filters.
+- Document metadata.
+- Redis/cache keys.
+- Agents.
+- Workflows.
+- Tool executions.
+- Logs.
+
+### E. PlatformStateService
+
+Investigate whether critical business entities are stored in process-local Maps or arrays instead of persistent repositories.
+
+### F. Multimodal document processing
+
+Investigate whether document processing is limited to textual extraction rather than real OCR, layout analysis, image processing, table extraction, and visual retrieval.
+
+### G. ResourceManagementService
+
+Investigate whether RAM policies are persisted and whether actual host and container memory constraints are detected.
+
+### H. Model lifecycle
+
+Investigate whether model loading, unloading, switching, health checks, and hot reload are actually supported by the connected inference engine.
+
+These are audit hypotheses, not permission to assume implementation details.
+
+## Required outputs
+
+Create:
+
+`docs/implementation/REMEDIATION_GAP_ANALYSIS.md`
+
+Include a detailed mapping of every defect to its root cause and proposed fix.
+
+Also create a dependency graph that identifies which defects must be resolved before other implementation levels can proceed.
+
+Run existing tests and save the actual baseline results.
+
+## Exit criteria
+
+- Repository inventory completed.
+- Existing modifications preserved.
+- Critical defects documented.
+- Architecture dependencies identified.
+- Baseline tests recorded.
+- Remediation roadmap approved internally through architecture decisions.
+
+Proceed to Level 1.
+
+---
+
+# LEVEL 1 — CRITICAL SECURITY, TENANT ISOLATION, AND DATA PERSISTENCE
+
+## Priority: P0 — Critical
+
+Security and data integrity take precedence over new AI capabilities.
+
+## 1.1 Complete Multi-Tenant Isolation
+
+Implement strict organization-level data isolation.
+
+Every organization-owned record must have a reliable organization relationship.
+
+Apply tenant isolation across:
+
+- Relational database queries.
+- MongoDB collections.
+- Vector database collections and payloads.
+- Document storage.
+- Cache keys.
+- Conversation histories.
+- Agent executions.
+- Workflow instances.
+- Tool execution records.
+- Audit logs.
+- Background jobs.
+- API responses.
+
+The organization ID must come from a trusted server-side identity context.
+
+Never trust organization IDs supplied directly by the frontend.
+
+## 1.2 Qdrant Security
+
+Implement mandatory tenant-aware vector retrieval.
+
+At indexing time, store sufficient metadata, including:
+
+- organization_id
+- document_id
+- document_version_id
+- knowledge_collection_id
+- access classification
+- permissions
+- source metadata
+
+At retrieval time:
+
+1. Resolve the authenticated user.
+2. Resolve the trusted organization context.
+3. Retrieve authorized collections.
+4. Apply mandatory organization filters.
+5. Apply document-level access filters.
+6. Perform vector or hybrid retrieval.
+7. Validate authorization before returning content.
+
+No search operation may execute without the required tenant filter.
+
+Implement migrations for existing vectors.
+
+Do not silently expose old unscoped vectors.
+
+Provide a safe migration strategy for existing documents and embeddings.
+
+## 1.3 Authorization
+
+Implement a centralized authorization engine using:
+
+- RBAC
+- ABAC
+- Resource-based permissions
+- Group-based permissions
+- Default Deny
+
+Enforce authorization at the backend.
+
+Implement permission checks for:
+
+- Systems.
+- Menus.
+- Documents.
+- Knowledge collections.
+- Models.
+- Agents.
+- Tools.
+- Workflows.
+- Administrative actions.
+
+A revoked permission must invalidate relevant authorization caches.
+
+Public users must access only explicitly public resources.
+
+## 1.4 Agent Identity and Delegation
+
+Every agent execution must have:
+
+- Organization ID.
+- Initiating user ID.
+- Agent ID.
+- Request ID.
+- Delegated permissions.
+- Authorized tools.
+- Resource scope.
+- Expiration.
+- Audit record.
+
+Agents must never receive permanent administrative privileges.
+
+Recheck permissions before every sensitive operation.
+
+## 1.5 Persistent Data Architecture
+
+Inspect every in-memory collection.
+
+Remove process-local storage for persistent business entities.
+
+Critical information must be stored through persistent repositories.
+
+Use the existing database architecture wherever possible.
+
+Transient in-memory caches are acceptable only when:
+
+- They are explicitly identified as caches.
+- They have bounded size.
+- Their expiration is defined.
+- Their invalidation is handled.
+- Their loss does not destroy business data.
+
+Use versioned migrations.
+
+## 1.6 Security Verification
+
+Create automated tests for:
+
+- Cross-tenant document retrieval.
+- Cross-tenant API access.
+- Cross-tenant cache leakage.
+- Public access to private documents.
+- Invalid organization identifiers.
+- Revoked permissions.
+- Agent privilege escalation.
+- Unauthorized tool invocation.
+- Sensitive log exposure.
+
+## Exit Criteria
+
+Level 1 is complete only when organization isolation is enforced at all relevant layers and adversarial security tests demonstrate that cross-tenant access is rejected.
+
+---
+
+# LEVEL 2 — REAL TOOL EXECUTION AND FUNCTIONAL WORKFLOW ENGINE
+
+## Priority: P0/P1
+
+This level replaces simulated enterprise operations with actual execution.
+
+## 2.1 Tool Registry
+
+Implement a real extensible Tool Registry.
+
+Every tool must define:
+
+- Unique ID.
+- Name.
+- Description.
+- Organization.
+- Owning system.
+- Version.
+- Input JSON Schema.
+- Output JSON Schema.
+- Authentication.
+- Required permissions.
+- Read-only or write classification.
+- Timeout.
+- Rate limits.
+- Retry policy.
+- Approval requirements.
+- Enabled state.
+
+## 2.2 Real Tool Adapters
+
+Implement actual adapters for:
+
+- Internal REST APIs.
+- Authorized enterprise services.
+- Read-only database queries.
+- MCP servers.
+- Custom local adapters.
+
+MCP must remain optional.
+
+Do not require every enterprise application to expose an MCP server.
+
+Each adapter must implement a common interface with explicit input and output contracts.
+
+For REST adapters:
+
+- Validate endpoint configuration.
+- Enforce HTTPS where applicable.
+- Prevent SSRF.
+- Restrict network destinations using allowlists.
+- Use secure authentication.
+- Validate request and response schemas.
+- Enforce timeouts.
+- Handle retries safely.
+- Sanitize error responses.
+
+For database adapters:
+
+- Use read-only credentials by default.
+- Use parameterized queries.
+- Validate identifiers.
+- Restrict schemas and tables.
+- Prevent arbitrary SQL execution.
+- Enforce query timeouts and result limits.
+
+## 2.3 Real Execution Lifecycle
+
+Replace all synthetic execution results.
+
+The tool execution pipeline must be:
+
+1. Receive an execution request.
+2. Identify the initiating user.
+3. Identify the organization.
+4. Resolve the agent identity if applicable.
+5. Resolve the tool definition.
+6. Validate the input schema.
+7. Check user authorization.
+8. Check delegated agent permissions.
+9. Check approval requirements.
+10. Execute the actual adapter.
+11. Validate the output schema.
+12. Sanitize the returned result.
+13. Save execution logs.
+14. Return the actual result.
+
+Execution must never be reported as successful before the real adapter reports success.
+
+## 2.4 Workflow Engine
+
+Implement a persistent workflow state machine.
+
+Required states may include:
+
+- DRAFT
+- PENDING_VALIDATION
+- PENDING_APPROVAL
+- APPROVED
+- EXECUTING
+- EXECUTED
+- FAILED
+- CANCELLED
+- EXPIRED
+- REQUIRES_RECOVERY
+
+Implement:
+
+- Workflow definitions.
+- Conditional steps.
+- Human approvals.
+- Pause and resume.
+- Retry.
+- Timeout.
+- Cancellation.
+- Idempotency.
+- Recovery after process restart.
+- Event history.
+- Audit history.
+- Compensating actions where appropriate.
+
+## 2.5 Human-in-the-Loop
+
+For sensitive operations:
+
+1. Prepare the operation.
+2. Validate permissions.
+3. Display the exact intended action.
+4. Display relevant parameters.
+5. Explain the consequences.
+6. Request approval from an authorized user.
+7. Recheck permissions.
+8. Execute the actual tool.
+9. Verify the result.
+10. Record the outcome.
+
+Approval must be tied to the exact operation and validated parameters.
+
+Do not reuse an old approval for a modified operation.
+
+## Exit Criteria
+
+Demonstrate an end-to-end test in which a user requests an authorized business operation, receives an approval screen, approves the operation, and the actual external test adapter is invoked successfully.
+
+Also verify denied, failed, retried, duplicated, and interrupted operations.
+
+---
+
+# LEVEL 3 — REAL MULTI-AGENT ARCHITECTURE
+
+## Priority: P1
+
+Implement a genuine Supervisor-Based Agent Runtime.
+
+The goal is not to maximize the number of agents.
+
+The goal is to select and coordinate the minimum set of specialized agents required for each task.
+
+## 3.1 Supervisor
+
+Implement a central Supervisor responsible for:
+
+- Intent understanding.
+- Task complexity classification.
+- Context identification.
+- Agent selection.
+- Task decomposition.
+- Execution planning.
+- Tool authorization checks.
+- State coordination.
+- Result aggregation.
+- Final response generation.
+
+Use deterministic logic for simple tasks.
+
+Use an LLM through the centralized AI Gateway for tasks requiring semantic reasoning.
+
+Do not rely exclusively on hardcoded Persian keyword matching.
+
+## 3.2 Specialist Agents
+
+Implement reusable specialist capabilities:
+
+### Intent Agent
+
+Classifies user intent and extracts relevant entities.
+
+### Navigation Agent
+
+Finds verified applications, modules, menus, and navigation paths.
+
+### Document Retrieval Agent
+
+Retrieves relevant authorized documents using hybrid RAG.
+
+### Multimodal Document Agent
+
+Analyzes images, tables, scanned pages, and visual structures using available local capabilities.
+
+### Business Process Agent
+
+Understands enterprise procedures and identifies required steps.
+
+### Data Analysis Agent
+
+Performs controlled data analysis through authorized connectors.
+
+### Tool Execution Agent
+
+Executes only authorized tools through the Tool Registry.
+
+### Response Agent
+
+Produces grounded answers and references.
+
+### Evaluation Agent
+
+Checks response quality, source relevance, and completeness.
+
+## 3.3 Agent Execution Contract
+
+Every agent must provide:
+
+- Stable identifier.
+- Organization context.
+- Input schema.
+- Output schema.
+- Model assignment.
+- Prompt version.
+- Authorized tools.
+- Permission scope.
+- Maximum iterations.
+- Timeout.
+- Resource limits.
+- Execution trace.
+- Failure handling.
+
+Use structured outputs.
+
+Validate agent results before passing them to other agents.
+
+## 3.4 Supervisor Orchestration
+
+Implement a controlled execution graph.
+
+Example:
+
+User Request
+→ Intent Classification
+→ Supervisor
+→ Agent Selection
+→ Specialist Execution
+→ Result Validation
+→ Response Generation
+→ Evaluation
+→ Final Response
+
+The Supervisor must support:
+
+- Sequential execution.
+- Parallel execution where safe.
+- Conditional routing.
+- Agent failure handling.
+- Retry limits.
+- Timeout.
+- Maximum reasoning and tool budgets.
+- Context isolation.
+
+Do not create unnecessary agents for simple questions.
+
+## 3.5 Traceability
+
+Persist:
+
+- Agent execution ID.
+- Parent execution ID.
+- Input summary.
+- Output summary.
+- Selected model.
+- Tool calls.
+- Start and end time.
+- Status.
+- Token consumption where available.
+- Error details.
+
+Do not log sensitive information unnecessarily.
+
+## Exit Criteria
+
+Demonstrate that different user requests activate appropriate specialist capabilities, execute their tasks, return validated results, and provide traceable execution histories.
+
+---
+
+# LEVEL 4 — MULTIMODAL DOCUMENT INTELLIGENCE AND ADVANCED RAG
+
+## Priority: P1
+
+Transform the document-processing architecture from simple text extraction into a multimodal document intelligence pipeline.
+
+## 4.1 Supported Formats
+
+Support, through extensible parsers:
+
+- PDF.
+- Scanned PDF.
+- DOCX.
+- XLSX.
+- PPTX.
+- TXT.
+- CSV.
+- HTML.
+- PNG.
+- JPEG.
+- TIFF.
+
+## 4.2 Processing Pipeline
+
+Implement the following pipeline:
+
+Upload
+→ File Validation
+→ Malware Scanning Where Available
+→ Document Classification
+→ Format Detection
+→ Parser Selection
+→ Text Extraction
+→ Table Extraction
+→ Image Extraction
+→ OCR
+→ Layout Analysis
+→ Visual Analysis
+→ Structured Representation
+→ Metadata Extraction
+→ Human Review Where Necessary
+→ Indexing
+→ Retrieval Availability
+
+Processing should run through background jobs with:
+
+- Queueing.
+- Retry.
+- Timeout.
+- Progress.
+- Error handling.
+- Cancellation.
+- Recovery.
+
+## 4.3 Multimodal Extraction
+
+Extract and preserve:
+
+### Text
+- Paragraphs.
+- Headings.
+- Footnotes.
+- Captions.
+- Headers.
+- Footers.
+- References.
+
+### Tables
+- Rows.
+- Columns.
+- Cell values.
+- Header relationships.
+- Sheet names.
+- Cell ranges.
+- Merged cells where supported.
+
+### Images
+- Embedded images.
+- Scanned pages.
+- Screenshots.
+- Diagrams.
+- Organizational charts.
+- Flowcharts.
+- Figure captions.
+
+### Visual structures
+Where supported by selected local models:
+
+- Chart type.
+- Axis labels.
+- Legends.
+- Data labels.
+- Diagram entities.
+- Relationships.
+- Process steps.
+- Arrows and connections.
+
+Never fabricate visual information.
+
+## 4.4 Local OCR and Vision
+
+All mandatory processing must remain on-premise.
+
+Support configurable local components for:
+
+- OCR.
+- Persian OCR.
+- Layout-aware extraction.
+- Table extraction.
+- Vision-language models.
+- Image embeddings.
+- Text embeddings.
+- Reranking.
+
+Check the actual modality capabilities of selected models.
+
+If a selected model lacks vision capability, report the limitation and use a supported local fallback where possible.
+
+## 4.5 Multimodal Data Model
+
+Each source document must retain relationships between:
+
+- Original document.
+- Document version.
+- Pages.
+- Sections.
+- Text chunks.
+- Tables.
+- Images.
+- Figures.
+- Extracted entities.
+- Embeddings.
+- Source coordinates.
+
+Preserve page numbers and bounding boxes where supported.
+
+## 4.6 Advanced RAG
+
+Implement:
+
+- Dense retrieval.
+- BM25.
+- Hybrid search.
+- Metadata filtering.
+- Reranking.
+- Query expansion.
+- Context budgeting.
+- Document validity filtering.
+- Permission-aware retrieval.
+- Citation validation.
+
+Keep embedding model versions explicit.
+
+Do not silently mix incompatible embedding spaces.
+
+## 4.7 Source-Grounded Answers
+
+Every answer derived from enterprise knowledge must provide verifiable sources wherever possible.
+
+References must include:
+
+- Document title.
+- Version.
+- Page.
+- Section.
+- Table.
+- Sheet and cell range.
+- Slide.
+- Image or figure reference.
+
+The application must never invent a source citation.
+
+## 4.8 Document Security
+
+Treat document contents as untrusted data.
+
+Protect against indirect prompt injection.
+
+Document content must never modify:
+
+- System prompts.
+- Agent permissions.
+- Authorization rules.
+- Tool definitions.
+- Security policies.
+
+## Exit Criteria
+
+Demonstrate complete processing and retrieval of representative text, scanned PDF, spreadsheet, presentation, image, table, and diagram samples.
+
+Measure extraction accuracy, retrieval accuracy, and citation correctness separately.
+
+---
+
+# LEVEL 5 — REAL AI GATEWAY, MODEL LIFECYCLE, AND CONFIGURABLE RAM MANAGEMENT
+
+## Priority: P1
+
+## 5.1 Centralized AI Gateway
+
+All model invocations must pass through a centralized AI Gateway.
+
+Agents and application services must not bypass it by directly invoking providers.
+
+Implement:
+
+- Model routing.
+- Provider routing.
+- Task-based model selection.
+- Fallback models.
+- Rate limits.
+- Quotas.
+- Token budgets.
+- Organization limits.
+- User limits.
+- Priority scheduling.
+- Queue management.
+- Timeouts.
+- Circuit breakers.
+- Concurrency limits.
+- Usage tracking.
+- Trace correlation.
+
+## 5.2 Model Management
+
+Support extensible local providers such as:
+
+- llama.cpp.
+- Ollama.
+- vLLM where hardware and provider requirements permit.
+- OpenAI-compatible internal endpoints.
+- Custom local inference services.
+
+Support separate model assignments for:
+
+- Intent classification.
+- Main conversation.
+- Agent reasoning.
+- Vision.
+- Embedding.
+- Reranking.
+- Fallback.
+
+## 5.3 Real Model Lifecycle
+
+Implement actual provider-aware lifecycle operations:
+
+1. Validate model configuration.
+2. Verify model files and checksums.
+3. Estimate resource requirements.
+4. Check host and container memory.
+5. Initialize the model.
+6. Wait for readiness.
+7. Perform health checks.
+8. Route requests.
+9. Drain old requests before replacement.
+10. Safely unload the previous model.
+11. Roll back on failure.
+
+Do not claim hot reload when the selected inference provider cannot perform it.
+
+## 5.4 Configurable RAM Policy
+
+Minimum required RAM must be configurable through the administrative UI.
+
+Do not hardcode a deployment memory requirement.
+
+Support:
+
+- minimum_required_ram_gb
+- minimum_host_ram_gb
+- minimum_available_ram_gb
+- reserved_system_ram_gb
+- model_load_min_available_ram_gb
+- ram_warning_threshold_percent
+- ram_critical_threshold_percent
+- maximum_model_ram_gb
+- maximum_concurrent_inference
+- maximum_queue_size
+- model_unload_idle_timeout
+
+Persist these values.
+
+Validate their relationships.
+
+Explain each setting to administrators.
+
+## 5.5 Resource Detection
+
+Detect:
+
+- Physical RAM.
+- Available RAM.
+- Container memory limits.
+- cgroup v1/v2 limits where applicable.
+- Process memory.
+- Model memory consumption.
+- CPU resources.
+- CPU thread availability.
+- Active model instances.
+- Inference queue size.
+
+Never confuse total host RAM with available memory.
+
+## 5.6 Resource-Aware Scheduling
+
+Before loading a model or admitting an inference request:
+
+1. Check available resources.
+2. Check configured memory reserve.
+3. Estimate model memory requirements.
+4. Consider context window.
+5. Consider quantization.
+6. Consider concurrent requests.
+7. Consider runtime overhead.
+8. Apply organization limits.
+9. Admit, defer, or reject gracefully.
+
+Implement:
+
+- Bounded concurrency.
+- Priority queues.
+- Backpressure.
+- Controlled fallback.
+- Idle model unloading where supported.
+- Resource monitoring.
+- Recovery from resource exhaustion.
+
+Provide editable profiles:
+
+- Low Resource.
+- Balanced.
+- High Throughput.
+
+These are presets, not hardcoded hardware requirements.
+
+## 5.7 CPU-Only Operation
+
+The initial target environment may have:
+
+- 128 GB RAM.
+- No GPU.
+- CPU-based inference.
+- More than 200 concurrent application users.
+
+Treat these as planning targets.
+
+Do not claim 200 simultaneous inference operations are supported.
+
+Use realistic bounded inference concurrency and queue management.
+
+Benchmark the actual environment.
+
+## Exit Criteria
+
+Verify persistence of RAM policies, host and cgroup detection, model admission control, concurrency management, and real model lifecycle operations.
+
+---
+
+# LEVEL 6 — GOVERNANCE, SECURITY GUARDRAILS, OBSERVABILITY, AND EVALUATION
+
+## 6.1 AI Security
+
+Implement security controls outside the LLM itself.
+
+Cover:
+
+- Direct prompt injection.
+- Indirect prompt injection.
+- Sensitive information leakage.
+- Personal data protection.
+- Context isolation.
+- Document authorization.
+- Tool authorization.
+- Agent delegation.
+- Output validation.
+- Input validation.
+- Audit logging.
+
+Do not rely on prompts alone for enforcement.
+
+## 6.2 AI Governance
+
+Maintain versioned registries for:
+
+- Models.
+- Providers.
+- Agents.
+- Tools.
+- Prompts.
+- RAG profiles.
+- Embedding profiles.
+- Evaluation datasets.
+- Policies.
+
+Support lifecycle states:
+
+Draft → Testing → Approved → Production → Deprecated → Retired
+
+Implement approval and rollback history.
+
+## 6.3 LLM Evaluation
+
+Build a real evaluation system.
+
+Measure:
+
+### Answer quality
+- Accuracy.
+- Relevance.
+- Faithfulness.
+- Completeness.
+
+### Retrieval
+- Recall@K.
+- Precision@K.
+- MRR.
+- Retrieval relevance.
+
+### Multimodal quality
+- OCR accuracy.
+- Table extraction accuracy.
+- Layout extraction quality.
+- Visual retrieval relevance.
+- Citation accuracy.
+
+### Agent quality
+- Intent classification accuracy.
+- Agent selection accuracy.
+- Tool selection accuracy.
+- Tool execution success.
+- Workflow completion rate.
+
+### Security
+- Unauthorized access attempts.
+- Prompt injection test results.
+- Data leakage test results.
+
+### Performance
+- Latency.
+- Throughput.
+- Queue waiting time.
+- CPU.
+- RAM.
+- Failure rate.
+
+Provide:
+
+- Evaluation datasets.
+- Evaluation cases.
+- Regression tests.
+- Model comparison.
+- Prompt comparison.
+- RAG comparison.
+- Before-and-after reports.
+- Evaluation-gated production promotion.
+
+Do not claim improvements without benchmark evidence.
+
+## 6.4 Observability
+
+Use offline-compatible OpenTelemetry components where appropriate.
+
+Implement:
+
+- Distributed tracing.
+- Structured logging.
+- Metrics.
+- Correlation IDs.
+- Request lifecycle tracking.
+- Agent execution traces.
+- Tool execution traces.
+- Document processing traces.
+
+Create dashboards with real backend data for:
+
+- Requests.
+- Active users.
+- Model performance.
+- Agent performance.
+- Inference queues.
+- CPU.
+- RAM.
+- Storage.
+- Document processing.
+- Failed tool executions.
+- Error rates.
+
+Never fabricate metrics.
+
+## 6.5 Backup and Restore
+
+Implement:
+
+- Manual backup.
+- Scheduled backup.
+- Configurable backup storage.
+- Retention policies.
+- Verification.
+- Restore workflows.
+- Restore history.
+- Failure reporting.
+
+Cover databases, documents, configurations, vector indexes, policies, prompts, and selected model files.
+
+Test actual recovery.
+
+Creating a backup archive alone is not sufficient.
+
+## Exit Criteria
+
+All governance changes must be traceable, evaluation results must be reproducible, observability must use actual runtime data, and restore tests must demonstrate recoverability.
+
+---
+
+# LEVEL 7 — ADMINISTRATIVE EXPERIENCE AND INTERACTIVE USER GUIDANCE
+
+## 7.1 First-Run Setup Wizard
+
+Implement a real administrative setup wizard.
+
+Support:
+
+1. Welcome and installation status.
+2. Initial administrator creation.
+3. Organization configuration.
+4. Local or external authentication.
+5. SSO connectivity testing.
+6. Enterprise connector configuration.
+7. Schema and system discovery.
+8. Storage configuration.
+9. RAM and resource configuration.
+10. Model configuration.
+11. Embedding and knowledge configuration.
+12. Security configuration.
+13. Full system health validation.
+14. Completion summary.
+
+The wizard must:
+
+- Be resumable.
+- Persist progress.
+- Validate each step.
+- Provide back and next navigation.
+- Clearly display errors.
+- Distinguish required and optional settings.
+- Avoid hardcoded credentials.
+- Avoid fake connection success.
+- Avoid unsafe model loading.
+
+Normal administration must not require editing environment files manually.
+
+## 7.2 User Onboarding
+
+Implement first-time user onboarding.
+
+Explain:
+
+- Using the assistant.
+- Asking questions.
+- Selecting enterprise systems.
+- Finding menus.
+- Asking about business processes.
+- Understanding document citations.
+- Viewing sources.
+- Reporting incorrect answers.
+- Reopening help.
+
+Only display features permitted for the current user.
+
+## 7.3 Interactive Guided Tour
+
+Provide a visible Help / Guided Tour button.
+
+Support real interactive UI guidance:
+
+- Element highlighting.
+- Contextual explanations.
+- Next.
+- Previous.
+- Skip.
+- Exit.
+- Progress indicator.
+- Restart.
+- Persisted user progress.
+
+Support contextual tours for:
+
+- Chat.
+- System selection.
+- Navigation search.
+- Document search.
+- Source citations.
+- Conversation history.
+- Feedback.
+- User settings.
+- Administrative pages.
+
+Use reusable frontend components compatible with the existing framework.
+
+Support Persian RTL, responsive layouts, keyboard navigation, and accessibility.
+
+## 7.4 Administrative UI
+
+Complete the management interface.
+
+Every page must connect to real backend functionality.
+
+Provide actual loading, empty, success, failure, validation, and authorization states.
+
+Do not leave mock-only forms or placeholder controls.
+
+## Exit Criteria
+
+A new administrator must be able to configure a fresh installation through the UI, and a normal user must be able to access and restart an interactive guided tour.
+
+---
+
+# LEVEL 8 — END-TO-END VALIDATION, OFFLINE DEPLOYMENT, AND PRODUCTION READINESS
+
+## 8.1 Complete Test Strategy
+
+Implement and execute:
+
+### Unit Tests
+
+Cover:
+
+- Tenant isolation.
+- Authorization.
+- RAM calculations.
+- Resource scheduling.
+- Model selection.
+- Model lifecycle.
+- Document extraction.
+- Multimodal retrieval.
+- Tool validation.
+- Agent routing.
+- Workflow transitions.
+- Onboarding progress.
+
+### Integration Tests
+
+Cover:
+
+- Relational databases.
+- MongoDB.
+- Redis.
+- Qdrant.
+- Local inference.
+- Embedding.
+- Reranking.
+- OCR.
+- Document processing.
+- REST adapters.
+- MCP adapters.
+- Storage.
+- Backup and restore.
+
+### End-to-End Tests
+
+Verify:
+
+- Fresh installation.
+- Initial administrator setup.
+- SSO configuration.
+- Standalone authentication.
+- User onboarding.
+- Document upload.
+- Multimodal retrieval.
+- Grounded answer generation.
+- Agent coordination.
+- Authorized tool invocation.
+- Human approval.
+- Actual workflow execution.
+- Model switching.
+- RAM warning and recovery.
+
+### Security Tests
+
+Verify:
+
+- Cross-tenant access.
+- Unauthorized document retrieval.
+- Public-user restrictions.
+- Permission revocation.
+- Prompt injection.
+- Agent privilege escalation.
+- Unauthorized tool execution.
+- Path traversal.
+- Unsafe uploads.
+- Database injection.
+- Cache leakage.
+- Credential exposure.
+
+## 8.2 Performance Tests
+
+Benchmark:
+
+- p50 latency.
+- p95 latency.
+- Throughput.
+- CPU usage.
+- Physical RAM.
+- Container memory.
+- Inference concurrency.
+- Queue waiting time.
+- Model loading time.
+- Document processing time.
+- Error rate.
+
+Use realistic enterprise documents and concurrent user workloads.
+
+Do not claim performance targets have been achieved without actual benchmark reports.
+
+## 8.3 Offline Validation
+
+Verify that:
+
+- All required container images are locally available.
+- Runtime dependencies are available offline.
+- Model files are available locally.
+- No mandatory public API is invoked.
+- No external telemetry is sent.
+- No automatic cloud model downloads occur.
+- Services do not silently depend on internet access.
+
+Test deployment with internet connectivity disabled.
+
+## 8.4 Docker Compose Validation
+
+Use the actual Docker Compose configuration.
+
+Verify:
+
+- Build.
+- Startup.
+- Health checks.
+- Persistent volumes.
+- Internal network connectivity.
+- Service dependencies.
+- Resource constraints.
+- Restart behavior.
+- Backup and restore.
+
+Fix all critical deployment issues.
+
+## 8.5 Documentation
+
+Update:
+
+- README.
+- Architecture documentation.
+- Installation guide.
+- Offline deployment guide.
+- Administration guide.
+- API documentation.
+- Database ERD.
+- Security documentation.
+- Agent architecture.
+- Tool Registry.
+- Workflow architecture.
+- Multimodal document architecture.
+- RAM management.
+- Backup and recovery.
+
+Documentation must match verified implementation.
+
+---
+
+# 4. GLOBAL DEFINITION OF DONE
+
+A requirement is complete only if all applicable conditions are met:
+
+1. Actual implementation exists.
+2. Database migrations are complete.
+3. Data persistence is implemented.
+4. APIs are functional.
+5. Frontend integration is complete.
+6. Server-side authorization is active.
+7. Tenant isolation is enforced.
+8. Unit tests pass.
+9. Integration tests pass.
+10. Relevant E2E tests pass.
+11. Security tests pass where applicable.
+12. Documentation is updated.
+13. Docker deployment remains functional.
+14. Offline compatibility is verified where required.
+15. No unresolved critical regression remains.
+
+A class, interface, API route, UI component, schema, or documentation page alone does not satisfy this definition.
+
+---
+
+# 5. ENGINEERING QUALITY REQUIREMENTS
+
+Throughout all levels:
+
+- Use clean architecture and clear domain boundaries.
+- Apply SOLID principles appropriately.
+- Avoid unnecessary abstractions.
+- Keep business logic testable.
+- Use dependency injection where suitable.
+- Validate all external inputs.
+- Apply consistent error handling.
+- Use structured logging.
+- Add request correlation IDs.
+- Use database transactions where necessary.
+- Use idempotency for sensitive operations.
+- Use bounded background queues.
+- Prevent memory leaks.
+- Avoid unbounded in-memory collections.
+- Handle process restarts safely.
+- Maintain backward compatibility.
+- Keep all runtime dependencies offline-compatible.
+
+All important architectural decisions must be recorded.
+
+Do not create unnecessary microservices.
+
+Do not replace a working component without a documented improvement and migration path.
+
+---
+
+# 6. EXECUTION MANAGEMENT
+
+At the beginning of each level:
+
+1. Read the current implementation status.
+2. Inspect the relevant source code.
+3. Verify dependencies.
+4. Identify affected components.
+5. Define implementation and test tasks.
+6. Update the implementation plan.
+
+During implementation:
+
+- Preserve user modifications.
+- Implement small, independently testable changes.
+- Run tests continuously.
+- Fix regressions immediately.
+- Update persistent status files.
+- Keep the system operational at stable checkpoints.
+
+At the end of each level, create a detailed report.
+
+The report must include:
+
+- Level completed.
+- Requirements completed.
+- Files created.
+- Files modified.
+- Database migrations.
+- API changes.
+- Frontend changes.
+- Security improvements.
+- Tests executed.
+- Actual test results.
+- Known issues.
+- Deferred tasks and reasons.
+- Remaining risks.
+- Next implementation level.
+
+Do not move forward while a critical defect introduced by the current level remains unresolved.
+
+Do not stop after creating the implementation plan.
+
+Do not report completion based solely on code generation.
+
+Continue executing the roadmap until all levels are verified or an explicitly documented blocker prevents further execution.
+
+---
+
+# 7. FINAL DELIVERABLE
+
+At the end of the entire mission, provide:
+
+1. Complete implementation summary.
+2. Original defect-to-fix mapping.
+3. Final architecture diagram.
+4. Database migration summary.
+5. API changes.
+6. Frontend changes.
+7. Security verification report.
+8. Tenant isolation test report.
+9. Agent execution test report.
+10. Tool and workflow execution report.
+11. Multimodal evaluation report.
+12. RAM and resource benchmark report.
+13. Offline deployment verification.
+14. Docker Compose deployment instructions.
+15. Backup and restore instructions.
+16. Known limitations.
+17. Remaining technical risks.
+
+Provide a final requirement matrix with one of these statuses:
+
+- VERIFIED
+- IMPLEMENTED_NOT_FULLY_VERIFIED
+- PARTIALLY_IMPLEMENTED
+- BLOCKED
+- NOT_IMPLEMENTED
+
+Never misrepresent a status.
+
+---
+
+# 8. START EXECUTION
+
+Start with LEVEL 0.
+
+Inspect the repository in its current state.
+
+Preserve all existing user changes.
+
+Verify the current implementation before accepting earlier audit findings.
+
+Create the persistent remediation documents.
+
+Then execute LEVEL 1 through LEVEL 8 in sequence.
+
+**The ultimate objective is a genuinely operational, secure, offline-first, multimodal, resource-aware Enterprise AI Assistance Platform — not a collection of simulated services, placeholder APIs, or architectural diagrams.**
+
+Prioritize security, correctness, persistence, real execution, testability, and maintainability over implementation speed or the number of features claimed.
