@@ -310,6 +310,10 @@ async function api(path, opts = {}) {
   if (state.token) headers['Authorization'] = `Bearer ${state.token}`;
   const res = await fetch(`${API}${path}`, { ...opts, headers });
   const data = await res.json().catch(() => ({}));
+  if (res.status === 401 && !path.startsWith('/auth/')) {
+    state.token = '';
+    localStorage.removeItem('ai_admin_token');
+  }
   if (!res.ok) throw new Error(data.message || `HTTP ${res.status}`);
   return data;
 }

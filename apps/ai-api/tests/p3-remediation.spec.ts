@@ -2,6 +2,9 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import 'reflect-metadata';
 import * as http from 'http';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
 import { BadRequestException } from '@nestjs/common';
 import { PrincipalType, ResolvedPrincipal } from '@enterprise-ai/shared-types';
 import { PlatformStateService } from '../src/common/platform-state.service';
@@ -137,5 +140,22 @@ describe('Phases B, D, E — Gateway Failure Semantics, RAM Policy, Workflows & 
       BadRequestException,
     );
     assert.equal(wf.status, 'EXPIRED');
+  });
+
+  it('persists setupCompleted and state across PlatformStateService restarts', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-state-'));
+    const stateFile = path.join(tmpDir, 'platform-state.json');
+    process.env.STATE_FILE_PATH = stateFile;
+    try {
+      const s1 = new PlatformStateService();
+      s1.identityConfig.setupCompleted = true;
+      s1.persistState();
+
+      const s2 = new PlatformStateService();
+      assert.equal(s2.identityConfig.setupCompleted, true);
+    } finally {
+      delete process.env.STATE_FILE_PATH;
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 });

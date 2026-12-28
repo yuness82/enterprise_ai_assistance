@@ -1,4 +1,6 @@
 import { Injectable } from '@nestjs/common';
+import * as fs from 'fs';
+import * as path from 'path';
 import {
   DatabaseEngine,
   DocumentClassification,
@@ -257,6 +259,75 @@ export class PlatformStateService {
       createdAt: new Date().toISOString(),
     });
     this.seedSystemRoles();
+    this.loadState();
+  }
+
+  private getStateFilePath(): string | null {
+    if (process.env.STATE_FILE_PATH) return process.env.STATE_FILE_PATH;
+    if (process.env.NODE_ENV === 'production') return '/data/platform-state.json';
+    return null;
+  }
+
+  persistState(): void {
+    const filePath = this.getStateFilePath();
+    if (!filePath) return;
+    try {
+      fs.mkdirSync(path.dirname(filePath), { recursive: true });
+      const snapshot = {
+        identityConfig: this.identityConfig,
+        publicPolicy: this.publicPolicy,
+        ragConfig: this.ragConfig,
+        modelConfig: this.modelConfig,
+        ramPolicy: this.ramPolicy,
+        ssoApiConfig: this.ssoApiConfig,
+        ssoDbConfig: this.ssoDbConfig,
+        syncHistory: this.syncHistory,
+        organizations: Array.from(this.organizations.entries()),
+        faqTopics: Array.from(this.faqTopics.entries()),
+        faqItems: Array.from(this.faqItems.entries()),
+        users: Array.from(this.users.entries()),
+        roles: Array.from(this.roles.entries()),
+        applications: Array.from(this.applications.entries()),
+        menus: Array.from(this.menus.entries()),
+        documents: Array.from(this.documents.entries()),
+        auditLogs: this.auditLogs.slice(0, 1000),
+      };
+      const tmpPath = `${filePath}.tmp`;
+      fs.writeFileSync(tmpPath, JSON.stringify(snapshot), 'utf8');
+      fs.renameSync(tmpPath, filePath);
+    } catch {
+      // Avoid crashing request flow if disk is temporarily read-only
+    }
+  }
+
+  private loadState(): void {
+    const filePath = this.getStateFilePath();
+    if (!filePath || !fs.existsSync(filePath)) return;
+    try {
+      const raw = fs.readFileSync(filePath, 'utf8');
+      const data = JSON.parse(raw) as Record<string, unknown>;
+      if (data.identityConfig) Object.assign(this.identityConfig, data.identityConfig);
+      if (data.publicPolicy) Object.assign(this.publicPolicy, data.publicPolicy);
+      if (data.ragConfig) Object.assign(this.ragConfig, data.ragConfig);
+      if (data.modelConfig) Object.assign(this.modelConfig, data.modelConfig);
+      if (data.ramPolicy) this.ramPolicy = data.ramPolicy as Record<string, unknown>;
+      if ('ssoApiConfig' in data) this.ssoApiConfig = (data.ssoApiConfig as Record<string, unknown> | null) ?? null;
+      if ('ssoDbConfig' in data) {
+        this.ssoDbConfig = (data.ssoDbConfig as (DatabaseConnectionConfig & { passwordEncrypted?: string }) | null) ?? null;
+      }
+      if (Array.isArray(data.syncHistory)) this.syncHistory = data.syncHistory as typeof this.syncHistory;
+      if (Array.isArray(data.organizations)) this.organizations = new Map(data.organizations as Array<[string, OrganizationProfile]>);
+      if (Array.isArray(data.faqTopics)) this.faqTopics = new Map(data.faqTopics as Array<[string, FaqTopicRecord]>);
+      if (Array.isArray(data.faqItems)) this.faqItems = new Map(data.faqItems as Array<[string, FaqItemRecord]>);
+      if (Array.isArray(data.users)) this.users = new Map(data.users as Array<[string, UserRecord]>);
+      if (Array.isArray(data.roles)) this.roles = new Map(data.roles as Array<[string, RoleRecord]>);
+      if (Array.isArray(data.applications)) this.applications = new Map(data.applications as Array<[string, ApplicationRecord]>);
+      if (Array.isArray(data.menus)) this.menus = new Map(data.menus as Array<[string, MenuRecord]>);
+      if (Array.isArray(data.documents)) this.documents = new Map(data.documents as Array<[string, DocumentRecord]>);
+      if (Array.isArray(data.auditLogs)) this.auditLogs = data.auditLogs as AuditLogRecord[];
+    } catch {
+      // Ignore corrupt snapshot and fall back to clean seeded state
+    }
   }
 
   private seedSystemRoles(): void {
@@ -429,5 +500,6 @@ export class PlatformStateService {
     if (this.auditLogs.length > 5000) {
       this.auditLogs.length = 5000;
     }
+    this.persistState();
   }
 }

@@ -181,6 +181,7 @@ export class SetupService {
     if (ssoStrategy) {
       this.state.identityConfig.ssoStrategy = ssoStrategy;
     }
+    this.state.persistState();
     return this.state.identityConfig;
   }
 
