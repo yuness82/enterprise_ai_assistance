@@ -74,6 +74,7 @@ export class AgentsWorkflowsController {
     body: {
       workflowCode: string;
       title: string;
+      toolId?: string;
       payload: Record<string, unknown>;
       requiresApproval?: boolean;
       idempotencyKey?: string;
@@ -91,5 +92,16 @@ export class AgentsWorkflowsController {
     @Req() req: { principal: ResolvedPrincipal },
   ) {
     return this.workflows.approveAndExecute(id, body.decision, body.note, req.principal);
+  }
+
+  @RequirePermissions('ai.workflows.approve')
+  @Post('workflows/:id/retry')
+  retryWorkflow(@Param('id') id: string, @Req() req: { principal: ResolvedPrincipal }) {
+    return this.workflows.retryWorkflow(id, req.principal);
+  }
+
+  @Post('workflows/:id/cancel')
+  cancelWorkflow(@Param('id') id: string, @Req() req: { principal: ResolvedPrincipal }) {
+    return this.workflows.cancelWorkflow(id, req.principal);
   }
 }

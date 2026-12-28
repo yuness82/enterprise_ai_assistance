@@ -141,13 +141,25 @@ describe('Enterprise AI Platform Modernization (Phases 1-8)', async () => {
       .expect(201);
     assert.equal(reviewed.body.approvalState, 'APPROVED');
 
-    // Supervisor agent navigation execution
+    // Supervisor agent navigation execution with multi-agent trace
     const sup = await request(server)
       .post('/api/v1/agents/supervisor/run')
       .set('Authorization', `Bearer ${superAdminToken}`)
       .send({ query: 'منوی ثبت درخواست کجاست؟' })
       .expect(201);
     assert.equal(sup.body.intent, 'NAVIGATION');
+    assert.ok(Array.isArray(sup.body.steps) && sup.body.steps.length >= 3);
+    assert.ok(sup.body.toolResult?.result?.menus !== undefined);
+
+    // Real local tool execution (no synthetic echoParams)
+    const healthTool = await request(server)
+      .post('/api/v1/tools/tool-system-health/execute')
+      .set('Authorization', `Bearer ${superAdminToken}`)
+      .send({ params: {} })
+      .expect(201);
+    assert.equal(healthTool.body.result.status, 'OK');
+    assert.equal(typeof healthTool.body.result.uptimeSeconds, 'number');
+    assert.equal(healthTool.body.result.echoParams, undefined);
 
     // Tool registry blocks SQL injection / destructive commands
     await request(server)
@@ -156,16 +168,28 @@ describe('Enterprise AI Platform Modernization (Phases 1-8)', async () => {
       .send({ params: { query: 'DROP TABLE users;' } })
       .expect(403);
 
-    // Workflow prepare + idempotency + human approval
+    // Workflow prepare + idempotency + human approval + real tool execution
     const wf1 = await request(server)
       .post('/api/v1/workflows/prepare')
       .set('Authorization', `Bearer ${orgAToken}`)
-      .send({ workflowCode: 'LOAN_PRECHECK', title: 'آماده‌سازی درخواست', payload: { amount: 100 }, idempotencyKey: 'idem-1' })
+      .send({
+        workflowCode: 'HEALTH_CHECK_WF',
+        title: 'بررسی سلامت سیستم',
+        toolId: 'tool-system-health',
+        payload: {},
+        idempotencyKey: 'idem-1',
+      })
       .expect(201);
     const wf2 = await request(server)
       .post('/api/v1/workflows/prepare')
       .set('Authorization', `Bearer ${orgAToken}`)
-      .send({ workflowCode: 'LOAN_PRECHECK', title: 'آماده‌سازی درخواست', payload: { amount: 100 }, idempotencyKey: 'idem-1' })
+      .send({
+        workflowCode: 'HEALTH_CHECK_WF',
+        title: 'بررسی سلامت سیستم',
+        toolId: 'tool-system-health',
+        payload: {},
+        idempotencyKey: 'idem-1',
+      })
       .expect(201);
     assert.equal(wf1.body.id, wf2.body.id);
 
@@ -175,6 +199,7 @@ describe('Enterprise AI Platform Modernization (Phases 1-8)', async () => {
       .send({ decision: 'APPROVE', note: 'تایید شد' })
       .expect(201);
     assert.equal(decided.body.status, 'EXECUTED');
+    assert.equal(decided.body.executionResult?.result?.status, 'OK');
   });
 
   it('Phase 6-8: Guardrails prompt-injection defense, evaluation-gated governance, feedback, traces, and onboarding', async () => {

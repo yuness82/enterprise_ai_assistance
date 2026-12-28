@@ -1,12 +1,17 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { ResolvedPrincipal } from '@enterprise-ai/shared-types';
+import { createHash } from 'crypto';
 import { v4 as uuid } from 'uuid';
 import { PlatformStateService } from '../../common/platform-state.service';
+import { ToolRegistryService } from './tool-registry.service';
 
 export type WorkflowInstanceStatus =
   | 'PREPARED'
   | 'AWAITING_APPROVAL'
+  | 'APPROVED'
+  | 'EXECUTING'
   | 'EXECUTED'
+  | 'FAILED'
   | 'REJECTED'
   | 'CANCELLED';
 
@@ -16,11 +21,15 @@ export interface WorkflowInstance {
   workflowCode: string;
   title: string;
   initiatingUserId: string;
+  toolId?: string;
   payload: Record<string, unknown>;
+  approvalPayloadHash: string;
   idempotencyKey?: string;
   requiresApproval: boolean;
   status: WorkflowInstanceStatus;
   approvedBy?: string;
+  executionResult?: unknown;
+  executionError?: string;
   events: Array<{ status: WorkflowInstanceStatus; actorId: string; note?: string; timestamp: string }>;
   createdAt: string;
 }
@@ -29,7 +38,10 @@ export interface WorkflowInstance {
 export class WorkflowEngineService {
   private instances = new Map<string, WorkflowInstance>();
 
-  constructor(private readonly state: PlatformStateService) {}
+  constructor(
+    private readonly state: PlatformStateService,
+    private readonly tools: ToolRegistryService,
+  ) {}
 
   listInstances(principal: ResolvedPrincipal) {
     const isSuper = principal.roles.includes('SUPER_ADMIN');
@@ -42,6 +54,7 @@ export class WorkflowEngineService {
     dto: {
       workflowCode: string;
       title: string;
+      toolId?: string;
       payload: Record<string, unknown>;
       requiresApproval?: boolean;
       idempotencyKey?: string;
@@ -57,6 +70,11 @@ export class WorkflowEngineService {
       if (existing) return existing;
     }
 
+    const payload = dto.payload ?? {};
+    const approvalPayloadHash = createHash('sha256')
+      .update(JSON.stringify({ workflowCode: dto.workflowCode, toolId: dto.toolId ?? null, payload }))
+      .digest('hex');
+
     const requiresApproval = dto.requiresApproval ?? true;
     const status: WorkflowInstanceStatus = requiresApproval ? 'AWAITING_APPROVAL' : 'PREPARED';
     const instance: WorkflowInstance = {
@@ -65,7 +83,9 @@ export class WorkflowEngineService {
       workflowCode: dto.workflowCode,
       title: dto.title,
       initiatingUserId: principal.principalId,
-      payload: dto.payload ?? {},
+      toolId: dto.toolId,
+      payload,
+      approvalPayloadHash,
       idempotencyKey: dto.idempotencyKey,
       requiresApproval,
       status,
@@ -83,7 +103,7 @@ export class WorkflowEngineService {
     return instance;
   }
 
-  approveAndExecute(
+  async approveAndExecute(
     instanceId: string,
     decision: 'APPROVE' | 'REJECT',
     note: string | undefined,
@@ -100,22 +120,125 @@ export class WorkflowEngineService {
 
     if (decision === 'REJECT') {
       wf.status = 'REJECTED';
-      wf.events.push({ status: 'REJECTED', actorId: principal.principalId, note, timestamp: new Date().toISOString() });
-    } else {
-      wf.approvedBy = principal.principalId;
-      wf.status = 'EXECUTED';
-      wf.events.push({ status: 'EXECUTED', actorId: principal.principalId, note: note ?? 'تایید و اجرا شد', timestamp: new Date().toISOString() });
+      wf.events.push({
+        status: 'REJECTED',
+        actorId: principal.principalId,
+        note: note ?? 'درخواست رد شد',
+        timestamp: new Date().toISOString(),
+      });
+      this.recordWorkflowAudit(wf, principal, 'SUCCESS');
+      return wf;
     }
 
+    const currentHash = createHash('sha256')
+      .update(JSON.stringify({ workflowCode: wf.workflowCode, toolId: wf.toolId ?? null, payload: wf.payload }))
+      .digest('hex');
+    if (currentHash !== wf.approvalPayloadHash) {
+      throw new ForbiddenException('پارامترهای عملیات پس از آماده‌سازی تغییر کرده‌اند و تایید نامعتبر است');
+    }
+
+    wf.approvedBy = principal.principalId;
+    wf.status = 'APPROVED';
+    wf.events.push({
+      status: 'APPROVED',
+      actorId: principal.principalId,
+      note: note ?? 'تایید انسانی ثبت شد',
+      timestamp: new Date().toISOString(),
+    });
+
+    await this.executeWorkflowInstance(wf, principal);
+    return wf;
+  }
+
+  async retryWorkflow(instanceId: string, principal: ResolvedPrincipal) {
+    const wf = this.instances.get(instanceId);
+    if (!wf) throw new NotFoundException('فرآیند یافت نشد');
+    if (wf.organizationId !== principal.organizationId && !principal.roles.includes('SUPER_ADMIN')) {
+      throw new ForbiddenException('دسترسی غیرمجاز');
+    }
+    if (wf.status !== 'FAILED') {
+      throw new BadRequestException('فقط فرآیندهای ناموفق قابل تلاش مجدد هستند');
+    }
+    await this.executeWorkflowInstance(wf, principal);
+    return wf;
+  }
+
+  cancelWorkflow(instanceId: string, principal: ResolvedPrincipal) {
+    const wf = this.instances.get(instanceId);
+    if (!wf) throw new NotFoundException('فرآیند یافت نشد');
+    if (wf.organizationId !== principal.organizationId && !principal.roles.includes('SUPER_ADMIN')) {
+      throw new ForbiddenException('دسترسی غیرمجاز');
+    }
+    if (wf.status === 'EXECUTED' || wf.status === 'CANCELLED') {
+      throw new BadRequestException(`فرآیند در وضعیت ${wf.status} قابل لغو نیست`);
+    }
+    wf.status = 'CANCELLED';
+    wf.events.push({
+      status: 'CANCELLED',
+      actorId: principal.principalId,
+      note: 'لغو توسط کاربر مجاز',
+      timestamp: new Date().toISOString(),
+    });
+    this.recordWorkflowAudit(wf, principal, 'SUCCESS');
+    return wf;
+  }
+
+  private async executeWorkflowInstance(wf: WorkflowInstance, principal: ResolvedPrincipal) {
+    wf.status = 'EXECUTING';
+    wf.events.push({
+      status: 'EXECUTING',
+      actorId: principal.principalId,
+      note: 'شروع اجرای عملیات تاییدشده',
+      timestamp: new Date().toISOString(),
+    });
+
+    try {
+      if (wf.toolId) {
+        wf.executionResult = await this.tools.executeTool(wf.toolId, wf.payload, principal, {
+          skipApprovalCheck: true,
+        });
+      } else {
+        wf.executionResult = {
+          workflowCode: wf.workflowCode,
+          validatedPayloadKeys: Object.keys(wf.payload),
+          completedAt: new Date().toISOString(),
+        };
+      }
+      wf.executionError = undefined;
+      wf.status = 'EXECUTED';
+      wf.events.push({
+        status: 'EXECUTED',
+        actorId: principal.principalId,
+        note: 'عملیات با موفقیت اجرا شد',
+        timestamp: new Date().toISOString(),
+      });
+      this.recordWorkflowAudit(wf, principal, 'SUCCESS');
+    } catch (err) {
+      wf.executionError = err instanceof Error ? err.message : 'خطا در اجرای فرآیند';
+      wf.status = 'FAILED';
+      wf.events.push({
+        status: 'FAILED',
+        actorId: principal.principalId,
+        note: wf.executionError,
+        timestamp: new Date().toISOString(),
+      });
+      this.recordWorkflowAudit(wf, principal, 'ERROR');
+    }
+  }
+
+  private recordWorkflowAudit(
+    wf: WorkflowInstance,
+    principal: ResolvedPrincipal,
+    status: 'SUCCESS' | 'ERROR',
+  ) {
     this.state.recordAudit({
       actorId: principal.principalId,
       actorType: principal.principalType,
       action: `WORKFLOW_${wf.status}`,
       resourceType: 'WORKFLOW',
       resourceId: wf.id,
-      status: 'SUCCESS',
-      metadata: { workflowCode: wf.workflowCode },
+      status,
+      metadata: { workflowCode: wf.workflowCode, toolId: wf.toolId },
     });
-    return wf;
   }
 }

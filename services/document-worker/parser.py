@@ -104,6 +104,32 @@ def extract_text_from_file(file_path: str) -> List[Dict]:
         with open(file_path, "r", encoding="utf-8", errors="ignore") as f:
             soup = BeautifulSoup(f.read(), "html.parser")
             blocks.append({"page": 1, "section": "محتوای وب", "text": normalize_persian_text(soup.get_text(" "))})
+    elif ext == ".csv":
+        with open(file_path, "r", encoding="utf-8", errors="ignore") as f:
+            lines = [normalize_persian_text(line) for line in f.read().splitlines() if line.strip()]
+            if lines:
+                blocks.append({
+                    "page": 1,
+                    "section": "جدول CSV",
+                    "content_type": "TABLE",
+                    "table_rows_count": len(lines),
+                    "text": "\n".join(lines),
+                })
+    elif ext in (".png", ".jpg", ".jpeg", ".tiff", ".tif", ".bmp"):
+        ocr_text = ""
+        try:
+            from PIL import Image
+            import pytesseract
+            with Image.open(file_path) as img:
+                ocr_text = normalize_persian_text(pytesseract.image_to_string(img, lang="fas+eng"))
+        except Exception:
+            ocr_text = ""
+        blocks.append({
+            "page": 1,
+            "section": "تصویر / اسکن",
+            "content_type": "IMAGE",
+            "text": ocr_text if ocr_text else f"فایل تصویری ({ext}) دریافت شد؛ استخراج متن نیازمند موتور OCR محلی فعال است.",
+        })
     else:
         with open(file_path, "r", encoding="utf-8", errors="ignore") as f:
             blocks.append({"page": 1, "section": "متن", "text": normalize_persian_text(f.read())})

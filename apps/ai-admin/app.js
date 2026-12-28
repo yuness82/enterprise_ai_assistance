@@ -13,6 +13,207 @@ function escapeAttr(val) {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;');
 }
+function toEnglishDigits(str) {
+  const fa = '۰۱۲۳۴۵۶۷۸۹';
+  const ar = '٠١٢٣٤٥٦٧٨٩';
+  return String(str ?? '').replace(/[۰-۹٠-٩]/g, (ch) => {
+    const fi = fa.indexOf(ch);
+    if (fi >= 0) return String(fi);
+    const ai = ar.indexOf(ch);
+    return ai >= 0 ? String(ai) : ch;
+  });
+}
+function jalaliToGregorian(jy, jm, jd) {
+  jy = Number(jy); jm = Number(jm); jd = Number(jd);
+  let gy = jy <= 979 ? 621 : 1600;
+  jy -= jy <= 979 ? 0 : 979;
+  let days = 365 * jy + Math.floor(jy / 33) * 8 + Math.floor(((jy % 33) + 3) / 4) + 78 + jd + (jm < 7 ? (jm - 1) * 31 : (jm - 7) * 30 + 186);
+  gy += 400 * Math.floor(days / 146097);
+  days %= 146097;
+  if (days > 36524) {
+    gy += 100 * Math.floor(--days / 36524);
+    days %= 36524;
+    if (days >= 365) days++;
+  }
+  gy += 4 * Math.floor(days / 1461);
+  days %= 1461;
+  gy += Math.floor((days - 1) / 365);
+  if (days > 365) days = (days - 1) % 365;
+  let gd = days + 1;
+  const salA = [0, 31, (gy % 4 === 0 && gy % 100 !== 0) || gy % 400 === 0 ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  let gm = 1;
+  for (; gm <= 12 && gd > salA[gm]; gm++) gd -= salA[gm];
+  return new Date(gy, gm - 1, gd);
+}
+function parseJalaliToTs(str, endOfDay) {
+  const clean = toEnglishDigits(str).trim().replace(/-/g, '/');
+  const m = clean.match(/^(\d{4})\/(\d{1,2})\/(\d{1,2})$/);
+  if (!m) return null;
+  const d = jalaliToGregorian(Number(m[1]), Number(m[2]), Number(m[3]));
+  if (Number.isNaN(d.getTime())) return null;
+  if (endOfDay) d.setHours(23, 59, 59, 999);
+  else d.setHours(0, 0, 0, 0);
+  return d.getTime();
+}
+function formatJalaliDateTime(iso) {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return String(iso);
+  try {
+    return new Intl.DateTimeFormat('fa-IR-u-ca-persian', {
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    }).format(d);
+  } catch {
+    return d.toLocaleString('fa-IR');
+  }
+}
+const AUDIT_ACTION_FA = {
+  DB_MIGRATION_DRY_RUN: 'پیش‌نمایش مهاجرت پایگاه‌داده',
+  DB_INITIALIZED: 'راه‌اندازی و مهاجرت پایگاه‌داده',
+  BOOTSTRAP_SUPER_ADMIN: 'ایجاد مدیر ارشد اولیه',
+  USER_LOGIN: 'ورود کاربر به سامانه',
+  USER_CREATED: 'ایجاد کاربر جدید',
+  PUBLIC_SESSION_CREATED: 'ایجاد نشست مهمان (عمومی)',
+  DOCUMENT_UPLOADED: 'بارگذاری سند جدید',
+  DOCUMENT_PUBLISHED: 'انتشار سند',
+  TOOL_REGISTERED: 'ثبت ابزار جدید',
+  TOOL_EXECUTED: 'اجرای ابزار',
+  UNSAFE_TOOL_INPUT_BLOCKED: 'مسدودسازی ورودی خطرناک ابزار',
+  WORKFLOW_PREPARED: 'آماده‌سازی فرآیند گردش‌کار',
+  WORKFLOW_AWAITING_APPROVAL: 'در انتظار تایید انسانی فرآیند',
+  WORKFLOW_APPROVED: 'تایید انسانی فرآیند',
+  WORKFLOW_EXECUTED: 'اجرای موفق فرآیند',
+  WORKFLOW_FAILED: 'خطا در اجرای فرآیند',
+  WORKFLOW_REJECTED: 'رد شدن فرآیند',
+  WORKFLOW_CANCELLED: 'لغو فرآیند',
+  RAM_POLICY_UPDATED: 'به‌روزرسانی سیاست حافظه رم',
+  MODEL_HOT_RELOAD: 'بارگذاری/تغییر داغ مدل',
+  CONVERSATION_DELETED: 'حذف مکالمه',
+  CONVERSATIONS_PURGED: 'پاک‌سازی مکالمات',
+  RETENTION_CLEANUP: 'پاک‌سازی خودکار نگهداری',
+  BACKUP_CREATED: 'ایجاد نسخه پشتیبان رمزنگاری‌شده',
+  BACKUP_RESTORED: 'بازیابی نسخه پشتیبان',
+};
+const RESOURCE_TYPE_FA = {
+  DATABASE: 'پایگاه‌داده',
+  AUTH: 'احراز هویت',
+  IAM: 'مدیریت کاربران و دسترسی',
+  DOCUMENT: 'اسناد سازمانی',
+  TOOL_REGISTRY: 'رجیستری ابزارها',
+  WORKFLOW: 'موتور گردش‌کار',
+  CONVERSATION: 'تاریخچه مکالمات',
+  AI_PLATFORM: 'زیرساخت هوش مصنوعی',
+  BACKUP: 'پشتیبان‌گیری و بازیابی',
+  SYSTEM: 'سیستم',
+};
+function translateAuditAction(action) {
+  return AUDIT_ACTION_FA[action] || action || '—';
+}
+function translateResourceType(rt) {
+  return RESOURCE_TYPE_FA[rt] || rt || '—';
+}
+function translateAuditStatus(st) {
+  if (st === 'SUCCESS') return { label: 'موفق', cls: 'badge-ok' };
+  if (st === 'DENIED') return { label: 'مسدود / غیرمجاز', cls: 'badge-warn' };
+  if (st === 'ERROR') return { label: 'خطا', cls: 'badge-err' };
+  return { label: st || 'نامشخص', cls: 'badge-info' };
+}
+const gridStates = {};
+function getGridState(key) {
+  if (!gridStates[key]) {
+    gridStates[key] = { page: 1, pageSize: 10, search: '', dateFrom: '', dateTo: '' };
+  }
+  return gridStates[key];
+}
+function paginateGrid(items, key, dateGetter, searchGetter) {
+  const gs = getGridState(key);
+  const q = toEnglishDigits(gs.search).trim().toLowerCase();
+  const fromTs = parseJalaliToTs(gs.dateFrom, false);
+  const toTs = parseJalaliToTs(gs.dateTo, true);
+  const filtered = (items || []).filter((item) => {
+    if (q) {
+      const hay = toEnglishDigits(searchGetter ? searchGetter(item) : JSON.stringify(item)).toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    if ((fromTs !== null || toTs !== null) && dateGetter) {
+      const rawDate = dateGetter(item);
+      const ts = rawDate ? new Date(rawDate).getTime() : NaN;
+      if (Number.isNaN(ts)) return false;
+      if (fromTs !== null && ts < fromTs) return false;
+      if (toTs !== null && ts > toTs) return false;
+    }
+    return true;
+  });
+  const total = filtered.length;
+  const totalPages = Math.max(1, Math.ceil(total / gs.pageSize));
+  if (gs.page > totalPages) gs.page = totalPages;
+  if (gs.page < 1) gs.page = 1;
+  const start = (gs.page - 1) * gs.pageSize;
+  const rows = filtered.slice(start, start + gs.pageSize);
+  return { rows, total, page: gs.page, pageSize: gs.pageSize, totalPages, start };
+}
+function renderGridToolbar(key, opts = {}) {
+  const gs = getGridState(key);
+  return `
+    <div class="filter-bar">
+      <div class="f-item">
+        <label>جستجو</label>
+        <input value="${escapeAttr(gs.search)}" placeholder="${escapeAttr(opts.searchPlaceholder || 'جستجو در جدول...')}" oninput="updateGridFilter('${key}', 'search', this.value)" />
+      </div>
+      ${opts.withDate ? `
+      <div class="f-item" style="max-width:170px;">
+        <label>از تاریخ (شمسی)</label>
+        <input value="${escapeAttr(gs.dateFrom)}" placeholder="مثلاً 1405/10/01" oninput="updateGridFilter('${key}', 'dateFrom', this.value)" />
+      </div>
+      <div class="f-item" style="max-width:170px;">
+        <label>تا تاریخ (شمسی)</label>
+        <input value="${escapeAttr(gs.dateTo)}" placeholder="مثلاً 1405/10/30" oninput="updateGridFilter('${key}', 'dateTo', this.value)" />
+      </div>` : ''}
+      <div>
+        <button class="btn secondary sm" type="button" onclick="resetGridFilter('${key}')">پاک کردن فیلتر</button>
+      </div>
+    </div>`;
+}
+function renderGridPager(key, pg) {
+  return `
+    <div class="pager">
+      <div>نمایش ${pg.total === 0 ? 0 : pg.start + 1} تا ${Math.min(pg.start + pg.pageSize, pg.total)} از ${pg.total} رکورد</div>
+      <div class="pager-controls">
+        <select style="width:auto;padding:4px 8px;font-size:12px;" onchange="setGridPageSize('${key}', this.value)">
+          ${[10, 20, 50].map((s) => `<option value="${s}" ${pg.pageSize === s ? 'selected' : ''}>${s} ردیف</option>`).join('')}
+        </select>
+        <button class="btn secondary sm" type="button" ${pg.page <= 1 ? 'disabled' : ''} onclick="setGridPage('${key}', ${pg.page - 1})">قبلی</button>
+        <span>صفحه ${pg.page} از ${pg.totalPages}</span>
+        <button class="btn secondary sm" type="button" ${pg.page >= pg.totalPages ? 'disabled' : ''} onclick="setGridPage('${key}', ${pg.page + 1})">بعدی</button>
+      </div>
+    </div>`;
+}
+window.updateGridFilter = (key, field, val) => {
+  const gs = getGridState(key);
+  gs[field] = val;
+  gs.page = 1;
+  render();
+};
+window.resetGridFilter = (key) => {
+  gridStates[key] = { page: 1, pageSize: 10, search: '', dateFrom: '', dateTo: '' };
+  render();
+};
+window.setGridPage = (key, p) => {
+  const gs = getGridState(key);
+  gs.page = Number(p) || 1;
+  render();
+};
+window.setGridPageSize = (key, sz) => {
+  const gs = getGridState(key);
+  gs.pageSize = Number(sz) || 10;
+  gs.page = 1;
+  render();
+};
 let state = {
   token: localStorage.getItem('ai_admin_token') || '',
   tab: 'dashboard',
@@ -168,17 +369,28 @@ function renderSetupWizard() {
   return `
     <div class="auth-shell">
       <div class="card wizard-card">
-        <div class="card-header">
-          <div>
-            <h2 style="margin:0;">راه‌اندازی اولیه پلتفرم دستیار هوشمند سازمانی</h2>
-            <span style="font-size:12px;color:#64748b;">پیکربندی آفلاین هسته هویتی، پایگاه‌داده و مدیر ارشد سیستم</span>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px;flex-wrap:wrap;">
+          <div style="display:flex;align-items:center;gap:12px;">
+            <div class="brand-icon">🤖</div>
+            <div>
+              <h2 style="margin:0;font-size:18px;">راه‌اندازی اولیه پلتفرم دستیار هوشمند سازمانی</h2>
+              <span style="font-size:12px;color:#64748b;">پیکربندی آفلاین هسته هویتی، پایگاه‌داده عملیاتی و مدیر ارشد سیستم</span>
+            </div>
           </div>
-          <span class="badge badge-info">نسخه سازمانی ۱.۰</span>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span class="badge badge-info">نسخه سازمانی ۱.۰</span>
+            <button class="btn secondary sm" type="button" onclick="startWizardTour()">؟ راهنمای تعاملی</button>
+          </div>
+        </div>
+        <div class="wizard-progress">
+          <div class="wizard-pill"><span>۱</span> مدل هویتی (${state.wizMode === 'STANDALONE' ? 'مستقل' : 'متصل به SSO'})</div>
+          <div class="wizard-pill"><span>۲</span> پایگاه‌داده (${state.dbForm.engine})</div>
+          <div class="wizard-pill ${state.setup?.hasSuperAdmin ? 'done' : ''}"><span>۳</span> مدیر ارشد اولیه</div>
         </div>
         ${state.statusMsg ? `<div class="alert ok">${state.statusMsg}</div>` : ''}
         ${state.errorMsg ? `<div class="alert err">${state.errorMsg}</div>` : ''}
 
-        <div class="step-box">
+        <div class="step-box" data-tour="setup-step-1">
           <h3 style="font-size:14px;"><span class="step-badge">۱</span>انتخاب حالت احراز هویت</h3>
           <label>مدل هویتی سازمان</label>
           <select id="wiz-mode">
@@ -188,7 +400,7 @@ function renderSetupWizard() {
           <button class="btn" onclick="saveIdentityMode()">ثبت حالت هویتی</button>
         </div>
 
-        <div class="step-box">
+        <div class="step-box" data-tour="setup-step-2">
           <h3 style="font-size:14px;"><span class="step-badge">۲</span>تنظیم پایگاه‌داده عملیاتی</h3>
           <div class="grid">
             <div><label>موتور دیتابیس</label>
@@ -210,7 +422,7 @@ function renderSetupWizard() {
           <button class="btn" onclick="initDb(false)">ساخت پایگاه‌داده و جداول</button>
         </div>
 
-        <div class="step-box">
+        <div class="step-box" data-tour="setup-step-3">
           <h3 style="font-size:14px;"><span class="step-badge">۳</span>ایجاد مدیر ارشد اولیه (Super Admin)</h3>
           <div class="grid">
             <div><label>نام کاربری</label><input id="adm-user" value="${escapeAttr(state.adminForm.username)}" /></div>
@@ -247,19 +459,20 @@ function renderBody() {
   if (state.tab === 'dashboard') {
     const d = state.dashboard;
     return `
-      <div class="card">
+      <div class="card" data-tour="dashboard-kpis">
         <h3>نمای کلی سیستم</h3>
         <div class="grid">
-          <div class="stat"><span>حالت هویتی</span><b>${d.identityMode || '-'}</b></div>
+          <div class="stat"><span>حالت هویتی</span><b>${d.identityMode === 'STANDALONE' ? 'مستقل' : d.identityMode === 'SSO_INTEGRATED' ? 'متصل به SSO' : (d.identityMode || '-')}</b></div>
           <div class="stat"><span>موتور دیتابیس</span><b>${d.databaseEngine || '-'}</b></div>
-          <div class="stat"><span>کاربران</span><b>${d.usersCount ?? 0}</b></div>
+          <div class="stat"><span>کاربران ثبت‌شده</span><b>${d.usersCount ?? 0}</b></div>
           <div class="stat"><span>سامانه‌ها</span><b>${d.applicationsCount ?? 0}</b></div>
-          <div class="stat"><span>اسناد</span><b>${d.documentsCount ?? 0}</b></div>
+          <div class="stat"><span>اسناد سازمانی</span><b>${d.documentsCount ?? 0}</b></div>
           <div class="stat"><span>دسترسی عمومی</span><b>${d.publicAccessEnabled ? 'فعال' : 'غیرفعال'}</b></div>
         </div>
       </div>`;
   }
   if (state.tab === 'iam') {
+    const pg = paginateGrid(state.users, 'iam', null, (u) => `${u.username} ${u.fullName} ${(u.roles || []).join(' ')}`);
     return `
       <div class="card">
         <h3>مدیریت کاربران داخلی (Standalone IAM)</h3>
@@ -269,11 +482,15 @@ function renderBody() {
           <div><label>رمز عبور</label><input id="u-pass" type="password" /></div>
         </div>
         <button class="btn" onclick="createUser()">ایجاد کاربر جدید</button>
-        <table><thead><tr><th>نام کاربری</th><th>نام</th><th>نقش‌ها</th><th>وضعیت</th></tr></thead>
-        <tbody>${state.users.map((u) => `<tr><td>${u.username}</td><td>${u.fullName}</td><td>${(u.roles||[]).join(', ')}</td><td>${u.isActive ? 'فعال' : 'غیرفعال'}</td></tr>`).join('')}</tbody></table>
+        ${renderGridToolbar('iam', { searchPlaceholder: 'جستجوی نام کاربری یا نام کامل...' })}
+        <div class="table-wrap"><table><thead><tr><th>ردیف</th><th>نام کاربری</th><th>نام</th><th>نقش‌ها</th><th>وضعیت</th></tr></thead>
+        <tbody>${pg.rows.map((u, i) => `<tr><td><span class="row-num">${pg.start + i + 1}</span></td><td>${u.username}</td><td>${u.fullName}</td><td>${(u.roles||[]).join('، ')}</td><td><span class="badge ${u.isActive ? 'badge-ok' : 'badge-err'}">${u.isActive ? 'فعال' : 'غیرفعال'}</span></td></tr>`).join('') || '<tr><td colspan="5">موردی یافت نشد</td></tr>'}</tbody></table></div>
+        ${renderGridPager('iam', pg)}
       </div>`;
   }
   if (state.tab === 'registry') {
+    const appsPg = paginateGrid(state.apps, 'apps', null, (a) => `${a.code} ${a.name} ${a.baseUrl}`);
+    const menusPg = paginateGrid(state.menus, 'menus', null, (m) => `${m.applicationCode} ${m.title} ${m.route}`);
     return `
       <div class="card">
         <h3>ثبت سامانه‌های سازمانی</h3>
@@ -283,8 +500,10 @@ function renderBody() {
           <div><label>آدرس پایه (URL)</label><input id="app-url" value="https://loan.internal.local" /></div>
         </div>
         <button class="btn" onclick="createApp()">ثبت سامانه</button>
-        <table><thead><tr><th>کد</th><th>نام</th><th>آدرس</th><th>دسترسی عمومی</th></tr></thead>
-        <tbody>${state.apps.map((a) => `<tr><td>${a.code}</td><td>${a.name}</td><td>${a.baseUrl}</td><td>${a.publicAccessEnabled ? 'فعال' : 'غیرفعال'}</td></tr>`).join('')}</tbody></table>
+        ${renderGridToolbar('apps', { searchPlaceholder: 'جستجوی کد یا نام سامانه...' })}
+        <div class="table-wrap"><table><thead><tr><th>ردیف</th><th>کد</th><th>نام</th><th>آدرس</th><th>دسترسی عمومی</th></tr></thead>
+        <tbody>${appsPg.rows.map((a, i) => `<tr><td><span class="row-num">${appsPg.start + i + 1}</span></td><td><code>${a.code}</code></td><td>${a.name}</td><td><code>${a.baseUrl}</code></td><td><span class="badge ${a.publicAccessEnabled ? 'badge-ok' : 'badge-warn'}">${a.publicAccessEnabled ? 'فعال' : 'غیرفعال'}</span></td></tr>`).join('') || '<tr><td colspan="5">موردی یافت نشد</td></tr>'}</tbody></table></div>
+        ${renderGridPager('apps', appsPg)}
       </div>
       <div class="card">
         <h3>مدیریت منوها و مسیرها</h3>
@@ -295,8 +514,10 @@ function renderBody() {
           <div><label>مسیر (Route)</label><input id="m-route" /></div>
         </div>
         <button class="btn" onclick="createMenu()">ثبت منو</button>
-        <table><thead><tr><th>سامانه</th><th>عنوان</th><th>مسیر</th><th>عمومی</th></tr></thead>
-        <tbody>${state.menus.map((m) => `<tr><td>${m.applicationCode}</td><td>${m.title}</td><td>${m.route}</td><td>${m.isPublic ? 'بله' : 'خیر'}</td></tr>`).join('')}</tbody></table>
+        ${renderGridToolbar('menus', { searchPlaceholder: 'جستجوی عنوان یا مسیر منو...' })}
+        <div class="table-wrap"><table><thead><tr><th>ردیف</th><th>سامانه</th><th>عنوان</th><th>مسیر</th><th>عمومی</th></tr></thead>
+        <tbody>${menusPg.rows.map((m, i) => `<tr><td><span class="row-num">${menusPg.start + i + 1}</span></td><td><code>${m.applicationCode}</code></td><td>${m.title}</td><td><code>${m.route}</code></td><td>${m.isPublic ? 'بله' : 'خیر'}</td></tr>`).join('') || '<tr><td colspan="5">موردی یافت نشد</td></tr>'}</tbody></table></div>
+        ${renderGridPager('menus', menusPg)}
       </div>`;
   }
   if (state.tab === 'public') {
@@ -313,6 +534,7 @@ function renderBody() {
       </div>`;
   }
   if (state.tab === 'documents') {
+    const docsPg = paginateGrid(state.docs, 'docs', (d) => d.createdAt, (d) => `${d.title} ${d.applicationCode} ${d.classification} ${d.status}`);
     return `
       <div class="card">
         <h3>مدیریت اسناد سازمانی</h3>
@@ -325,8 +547,10 @@ function renderBody() {
           <div><label>فایل سند</label><input id="d-file" type="file" /></div>
         </div>
         <button class="btn" onclick="uploadDoc()">بارگذاری سند</button>
-        <table><thead><tr><th>عنوان</th><th>سامانه</th><th>طبقه‌بندی</th><th>وضعیت</th><th>عمومی</th><th>عملیات</th></tr></thead>
-        <tbody>${state.docs.map((d) => `<tr><td>${d.title}</td><td>${d.applicationCode}</td><td>${d.classification}</td><td>${d.status}</td><td>${d.isPublic ? 'بله' : 'خیر'}</td><td><button class="btn secondary" onclick="publishDoc('${d.id}', ${d.classification === 'PUBLIC'})">انتشار</button></td></tr>`).join('')}</tbody></table>
+        ${renderGridToolbar('docs', { withDate: true, searchPlaceholder: 'جستجوی عنوان یا سامانه...' })}
+        <div class="table-wrap"><table><thead><tr><th>ردیف</th><th>عنوان</th><th>سامانه</th><th>طبقه‌بندی</th><th>وضعیت</th><th>تاریخ ثبت (شمسی)</th><th>عمومی</th><th>عملیات</th></tr></thead>
+        <tbody>${docsPg.rows.map((d, i) => `<tr><td><span class="row-num">${docsPg.start + i + 1}</span></td><td>${d.title}</td><td><code>${d.applicationCode}</code></td><td>${d.classification === 'PUBLIC' ? 'عمومی' : d.classification === 'CONFIDENTIAL' ? 'محرمانه' : 'داخلی'}</td><td>${d.status === 'PUBLISHED' ? '<span class="badge badge-ok">منتشرشده</span>' : '<span class="badge badge-warn">پیش‌نویس</span>'}</td><td>${formatJalaliDateTime(d.createdAt)}</td><td>${d.isPublic ? 'بله' : 'خیر'}</td><td><button class="btn secondary sm" onclick="publishDoc('${d.id}', ${d.classification === 'PUBLIC'})">انتشار</button></td></tr>`).join('') || '<tr><td colspan="8">سندی یافت نشد</td></tr>'}</tbody></table></div>
+        ${renderGridPager('docs', docsPg)}
       </div>`;
   }
   if (state.tab === 'sso') {
@@ -616,20 +840,93 @@ function renderBody() {
       </div>`;
   }
   if (state.tab === 'audit') {
+    const auditPg = paginateGrid(
+      state.auditLogs,
+      'audit',
+      (l) => l.timestamp,
+      (l) => `${l.actorId} ${l.action} ${translateAuditAction(l.action)} ${l.resourceType} ${translateResourceType(l.resourceType)} ${l.status}`
+    );
     return `
-      <div class="card">
+      <div class="card" data-tour="audit-table">
         <h3>گزارش ممیزی و رخدادهای امنیتی (Audit Logs)</h3>
-        <table><thead><tr><th>زمان</th><th>کاربر/نقش</th><th>عملیات</th><th>منبع</th><th>وضعیت</th></tr></thead>
-        <tbody>${state.auditLogs.map((l) => `<tr><td>${l.timestamp}</td><td>${l.actorId} (${l.actorType})</td><td>${l.action}</td><td>${l.resourceType}</td><td>${l.status}</td></tr>`).join('')}</tbody></table>
+        ${renderGridToolbar('audit', { withDate: true, searchPlaceholder: 'جستجو بر اساس کاربر، عملیات یا منبع...' })}
+        <div class="table-wrap"><table><thead><tr><th>ردیف</th><th>زمان (شمسی)</th><th>کاربر / نقش</th><th>عملیات</th><th>منبع</th><th>وضعیت</th></tr></thead>
+        <tbody>${auditPg.rows.map((l, i) => {
+          const st = translateAuditStatus(l.status);
+          return `<tr>
+            <td><span class="row-num">${auditPg.start + i + 1}</span></td>
+            <td style="white-space:nowrap;">${formatJalaliDateTime(l.timestamp)}</td>
+            <td>${l.actorId} <small style="color:#64748b;">(${l.actorType === 'SYSTEM_SERVICE' ? 'سرویس سیستم' : l.actorType === 'LOCAL_AUTHENTICATED' ? 'کاربر داخلی' : l.actorType === 'ANONYMOUS_PUBLIC' ? 'مهمان عمومی' : l.actorType})</small></td>
+            <td><div>${translateAuditAction(l.action)}</div><code>${l.action}</code></td>
+            <td>${translateResourceType(l.resourceType)}</td>
+            <td><span class="badge ${st.cls}">${st.label}</span></td>
+          </tr>`;
+        }).join('') || '<tr><td colspan="6">رخدادی یافت نشد</td></tr>'}</tbody></table></div>
+        ${renderGridPager('audit', auditPg)}
       </div>`;
   }
   return '';
 }
 
+function renderTourOverlay() {
+  if (!state.tourActive || !state.tourDef || !state.tourDef.steps?.length) return '';
+  const step = state.tourDef.steps[state.tourStep] || state.tourDef.steps[0];
+  const total = state.tourDef.steps.length;
+  return `
+    <div class="tour-backdrop" onclick="closeAdminTour()"></div>
+    <div id="tour-spotlight" class="tour-spotlight"></div>
+    <div id="tour-popover" class="tour-popover" dir="rtl" onclick="event.stopPropagation()">
+      <div class="tour-popover__head">
+        <span class="tour-popover__step">گام ${state.tourStep + 1} از ${total}</span>
+        <button class="btn secondary sm" type="button" onclick="closeAdminTour()">✕ خروج</button>
+      </div>
+      <h4>${step.title}</h4>
+      <p>${step.body}</p>
+      <div class="tour-popover__actions">
+        <div style="display:flex;gap:6px;">
+          <button class="btn secondary sm" type="button" ${state.tourStep <= 0 ? 'disabled' : ''} onclick="prevAdminTour()">قبلی</button>
+          <button class="btn sm" type="button" onclick="nextAdminTour()">${state.tourStep < total - 1 ? 'مرحله بعدی' : 'اتمام راهنما'}</button>
+        </div>
+        <button class="btn secondary sm" type="button" onclick="restartAdminTour()">شروع مجدد</button>
+      </div>
+    </div>`;
+}
+function positionTourSpotlight() {
+  if (!state.tourActive || !state.tourDef) return;
+  const step = state.tourDef.steps[state.tourStep];
+  const spot = document.getElementById('tour-spotlight');
+  const pop = document.getElementById('tour-popover');
+  if (!spot || !pop) return;
+  const target = step?.selector ? document.querySelector(step.selector) : null;
+  if (target) {
+    target.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+    const rect = target.getBoundingClientRect();
+    const pad = 6;
+    spot.style.display = 'block';
+    spot.style.top = `${Math.max(4, rect.top - pad)}px`;
+    spot.style.left = `${Math.max(4, rect.left - pad)}px`;
+    spot.style.width = `${Math.min(window.innerWidth - 8, rect.width + pad * 2)}px`;
+    spot.style.height = `${Math.min(window.innerHeight - 8, rect.height + pad * 2)}px`;
+
+    const popW = Math.min(390, window.innerWidth - 24);
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const popTop = spaceBelow > 230 ? rect.bottom + 14 : Math.max(16, rect.top - 220);
+    const popLeft = Math.min(Math.max(12, rect.left), window.innerWidth - popW - 12);
+    pop.style.top = `${popTop}px`;
+    pop.style.left = `${popLeft}px`;
+  } else {
+    spot.style.display = 'none';
+    pop.style.top = '50%';
+    pop.style.left = '50%';
+    pop.style.transform = 'translate(-50%, -50%)';
+  }
+}
+
 function render() {
   const root = document.getElementById('app');
   if (state.setup && !state.setup.setupCompleted) {
-    root.innerHTML = renderSetupWizard();
+    root.innerHTML = renderSetupWizard() + renderTourOverlay();
+    if (state.tourActive) requestAnimationFrame(positionTourSpotlight);
     return;
   }
   if (!state.token) {
@@ -657,7 +954,7 @@ function render() {
   const activeTab = tabs.find(([id]) => id === state.tab);
   root.innerHTML = `
     <div class="layout">
-      <aside>
+      <aside data-tour="sidebar">
         <div class="brand">
           <div class="brand-icon">🤖</div>
           <div>
@@ -665,11 +962,11 @@ function render() {
             <div class="brand-sub">کنسول مدیریت مرکزی (آفلاین)</div>
           </div>
         </div>
-        ${tabs.map(([id, label]) => `<button class="${state.tab === id ? 'active' : ''}" onclick="switchTab('${id}')">${label}</button>`).join('')}
+        ${tabs.map(([id, label]) => `<button data-tour="nav-${id}" class="${state.tab === id ? 'active' : ''}" onclick="switchTab('${id}')">${label}</button>`).join('')}
         <button style="margin-top:auto;color:#fca5a5" onclick="logout()">🚪 خروج از حساب</button>
       </aside>
       <div class="content-wrap">
-        <header class="topbar">
+        <header class="topbar" data-tour="topbar">
           <div class="topbar-title">${activeTab ? activeTab[1] : 'داشبورد'}</div>
           <div class="topbar-meta">
             <span class="badge badge-ok">آفلاین و ایمن</span>
@@ -678,20 +975,16 @@ function render() {
           </div>
         </header>
         <main>
-          ${state.tourActive && state.tourDef ? `
-            <div class="card" style="border:2px solid #2563eb;background:#eff6ff;">
-              <h4>راهنمای تعاملی: ${state.tourDef.steps[state.tourStep].title}</h4>
-              <p style="margin:6px 0;">${state.tourDef.steps[state.tourStep].body}</p>
-              <button class="btn sm" onclick="nextAdminTour()">${state.tourStep < state.tourDef.steps.length - 1 ? 'مرحله بعدی' : 'اتمام راهنما'}</button>
-              <button class="btn secondary sm" onclick="closeAdminTour()">بستن</button>
-            </div>
-          ` : ''}
           ${state.statusMsg ? `<div class="alert ok">${state.statusMsg}</div>` : ''}
           ${state.errorMsg ? `<div class="alert err">${state.errorMsg}</div>` : ''}
           ${renderBody()}
         </main>
       </div>
-    </div>`;
+    </div>
+    ${renderTourOverlay()}`;
+  if (state.tourActive) {
+    requestAnimationFrame(positionTourSpotlight);
+  }
 }
 
 window.switchTab = (t) => { state.tab = t; state.statusMsg = ''; loadTabData(t); };
@@ -992,27 +1285,135 @@ window.hotReloadModel = async (id) => {
     state.statusMsg = 'مدل با موفقیت فعال (Hot Reload) شد.'; await loadTabData('resources');
   } catch (e) { state.errorMsg = e.message; render(); }
 };
-window.startAdminTour = async () => {
-  state.tourDef = await api('/onboarding/tours/admin-console');
+const INTERACTIVE_ADMIN_STEPS = [
+  {
+    selector: '[data-tour="sidebar"]',
+    tab: 'dashboard',
+    title: 'منوی ناوبری کنسول مدیریت',
+    body: 'از این منو می‌توانید به تمامی بخش‌های مدیریتی شامل سازمان‌ها، کاربران، تنظیمات SSO، اسناد، مکالمات، مدیریت رم، عامل‌های هوشمند و گزارش‌های ممیزی دسترسی داشته باشید.',
+  },
+  {
+    selector: '[data-tour="dashboard-kpis"]',
+    tab: 'dashboard',
+    title: 'نمای کلی و شاخص‌های سامانه',
+    body: 'در این بخش وضعیت فعلی مدل هویتی، موتور پایگاه‌داده، تعداد کاربران، سامانه‌های متصل، اسناد بارگذاری‌شده و وضعیت دسترسی عمومی نمایش داده می‌شود.',
+  },
+  {
+    selector: '[data-tour="nav-iam"]',
+    tab: 'iam',
+    title: 'مدیریت کاربران و نقش‌ها',
+    body: 'در این بخش کاربران داخلی و نقش‌های دسترسی تعریف می‌شوند. تمامی جداول دارای ستون ردیف، جستجو و صفحه‌بندی هستند.',
+  },
+  {
+    selector: '[data-tour="nav-documents"]',
+    tab: 'documents',
+    title: 'پایگاه دانش و مدیریت اسناد',
+    body: 'اسناد سازمانی (PDF، Word، Excel، تصویر و ...) را در این بخش بارگذاری کنید، سطح طبقه‌بندی (داخلی، محرمانه یا عمومی) را تعیین کرده و با فیلتر تاریخ شمسی جستجو کنید.',
+  },
+  {
+    selector: '[data-tour="nav-resources"]',
+    tab: 'resources',
+    title: 'مدیریت رم (RAM) و AI Gateway',
+    body: 'حداقل رم مورد نیاز، پروفایل‌های مصرف منابع (کم‌مصرف، متعادل، پرقدرت) و جابه‌جایی داغ مدل‌های زبانی در این بخش بدون نیاز به ویرایش دستی فایل‌ها انجام می‌شود.',
+  },
+  {
+    selector: '[data-tour="nav-agents-kg"]',
+    tab: 'agents-kg',
+    title: 'عامل‌های هوشمند، ابزارها و گردش‌کار',
+    body: 'وضعیت عامل‌های تخصصی، ابزارهای متصل (REST/DB/MCP) و فرآیندهای نیازمند تایید انسانی (Human-in-the-Loop) در این بخش مدیریت می‌شوند.',
+  },
+  {
+    selector: '[data-tour="nav-audit"]',
+    tab: 'audit',
+    title: 'گزارش‌های ممیزی و فیلتر تاریخ شمسی',
+    body: 'تمامی رخدادهای امنیتی و عملیاتی با حفظ کد استاندارد انگلیسی در لاگ و نمایش کامل فارسی و تاریخ شمسی همراه با صفحه‌بندی و فیلتر بازه زمانی در اینجا قابل بررسی هستند.',
+  },
+];
+const INTERACTIVE_WIZARD_STEPS = [
+  {
+    selector: '[data-tour="setup-step-1"]',
+    title: 'گام ۱: انتخاب مدل هویتی',
+    body: 'حالت مستقل (Standalone) برای مدیریت کاربران درون همین پنل و حالت متصل به SSO برای اتصال به سامانه احراز هویت متمرکز سازمان استفاده می‌شود.',
+  },
+  {
+    selector: '[data-tour="setup-step-2"]',
+    title: 'گام ۲: اتصال و ساخت پایگاه‌داده',
+    body: 'مشخصات سرور پایگاه‌داده را وارد کنید. دکمه «تست اتصال به سرور» ارتباط با سرور را بررسی می‌کند و دکمه «ساخت پایگاه‌داده و جداول» دیتابیس را در صورت نبودن ساخته و جداول را ایجاد می‌نماید.',
+  },
+  {
+    selector: '[data-tour="setup-step-3"]',
+    title: 'گام ۳: ایجاد مدیر ارشد اولیه',
+    body: 'حساب مدیر ارشد سیستم را با یک رمز عبور قوی (حداقل ۱۰ کاراکتر) بسازید تا راه‌اندازی تکمیل و وارد داشبورد مدیریت شوید.',
+  },
+];
+window.startWizardTour = () => {
+  state.tourDef = { steps: INTERACTIVE_WIZARD_STEPS };
   state.tourStep = 0;
   state.tourActive = true;
-  await api('/onboarding/state/admin-console', { method: 'POST', body: JSON.stringify({ status: 'IN_PROGRESS', currentStep: 0 }) });
+  render();
+};
+window.startAdminTour = async () => {
+  let backendSteps = [];
+  try {
+    const res = await api('/onboarding/tours/admin-console');
+    backendSteps = res?.steps || [];
+  } catch {
+    backendSteps = [];
+  }
+  state.tourDef = {
+    steps: INTERACTIVE_ADMIN_STEPS.map((s, idx) => ({
+      ...s,
+      body: backendSteps[idx]?.body ? `${s.body} (${backendSteps[idx].body})` : s.body,
+    })),
+  };
+  state.tourStep = 0;
+  state.tourActive = true;
+  localStorage.setItem('ai_admin_tour_step', '0');
+  api('/onboarding/state/admin-console', { method: 'POST', body: JSON.stringify({ status: 'IN_PROGRESS', currentStep: 0 }) }).catch(() => undefined);
   render();
 };
 window.nextAdminTour = async () => {
   if (state.tourStep < state.tourDef.steps.length - 1) {
     state.tourStep += 1;
-    await api('/onboarding/state/admin-console', { method: 'POST', body: JSON.stringify({ status: 'IN_PROGRESS', currentStep: state.tourStep }) });
+    localStorage.setItem('ai_admin_tour_step', String(state.tourStep));
+    const targetTab = state.tourDef.steps[state.tourStep]?.tab;
+    if (targetTab && state.tab !== targetTab) {
+      await loadTabData(targetTab);
+    }
+    api('/onboarding/state/admin-console', { method: 'POST', body: JSON.stringify({ status: 'IN_PROGRESS', currentStep: state.tourStep }) }).catch(() => undefined);
     render();
   } else {
     state.tourActive = false;
-    await api('/onboarding/state/admin-console', { method: 'POST', body: JSON.stringify({ status: 'COMPLETED', currentStep: state.tourStep }) });
+    localStorage.setItem('ai_admin_tour_done', 'true');
+    api('/onboarding/state/admin-console', { method: 'POST', body: JSON.stringify({ status: 'COMPLETED', currentStep: state.tourStep }) }).catch(() => undefined);
     render();
   }
 };
+window.prevAdminTour = async () => {
+  if (state.tourStep > 0) {
+    state.tourStep -= 1;
+    localStorage.setItem('ai_admin_tour_step', String(state.tourStep));
+    const targetTab = state.tourDef.steps[state.tourStep]?.tab;
+    if (targetTab && state.tab !== targetTab) {
+      await loadTabData(targetTab);
+    }
+    render();
+  }
+};
+window.restartAdminTour = async () => {
+  state.tourStep = 0;
+  localStorage.setItem('ai_admin_tour_step', '0');
+  const targetTab = state.tourDef?.steps?.[0]?.tab;
+  if (targetTab && state.tab !== targetTab) {
+    await loadTabData(targetTab);
+  }
+  render();
+};
 window.closeAdminTour = async () => {
   state.tourActive = false;
-  await api('/onboarding/state/admin-console', { method: 'POST', body: JSON.stringify({ status: 'DISMISSED', currentStep: state.tourStep }) });
+  if (state.token) {
+    api('/onboarding/state/admin-console', { method: 'POST', body: JSON.stringify({ status: 'DISMISSED', currentStep: state.tourStep }) }).catch(() => undefined);
+  }
   render();
 };
 
