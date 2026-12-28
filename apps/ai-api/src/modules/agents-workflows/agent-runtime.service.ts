@@ -268,29 +268,73 @@ export class AgentRuntimeService {
               DocumentClassification.CONFIDENTIAL,
             ]
           : [DocumentClassification.PUBLIC, DocumentClassification.INTERNAL];
+      const allowedApplicationCodes = principal.isAnonymous
+        ? Array.from(this.state.applications.values())
+            .filter((a) => a.isActive && a.publicAccessEnabled)
+            .map((a) => a.code)
+        : isAdmin || principal.allowedApplications.includes('*')
+          ? ['GLOBAL', ...Array.from(this.state.applications.values()).filter((a) => a.isActive).map((a) => a.code)]
+          : ['GLOBAL', ...principal.allowedApplications];
 
-      const orgDocs = Array.from(this.state.documents.values())
-        .filter((d) => isSuper || d.organizationId === principal.organizationId)
-        .filter((d) => {
-          if (principal.isAnonymous) {
-            return (
-              d.isPublic &&
-              d.status === DocumentStatus.PUBLISHED &&
-              d.classification === DocumentClassification.PUBLIC
-            );
+      let ragMatched: Array<{ id: string; title: string; classification?: string; excerpt?: string }> | null = null;
+      const ragUrl = process.env.RAG_ENGINE_URL;
+      if (ragUrl) {
+        try {
+          const ragResp = await fetch(`${ragUrl.replace(/\/+$/, '')}/query`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              query,
+              application_code: 'GLOBAL',
+              scope_filter: {
+                organization_id: principal.organizationId,
+                allowed_classifications: allowedClassifications,
+                allowed_application_codes: allowedApplicationCodes,
+                public_only: principal.isAnonymous,
+              },
+              rag_config: this.state.ragConfig,
+            }),
+            signal: AbortSignal.timeout(1200),
+          });
+          if (ragResp.ok) {
+            const ragData = (await ragResp.json()) as {
+              citations?: Array<{ documentId?: string; title?: string; excerpt?: string }>;
+            };
+            ragMatched = (ragData.citations ?? []).map((c) => ({
+              id: c.documentId ?? '',
+              title: c.title ?? 'سند سازمانی',
+              excerpt: c.excerpt,
+            }));
           }
-          if (!allowedClassifications.includes(d.classification)) return false;
-          return (
-            isAdmin ||
-            d.applicationCode === 'GLOBAL' ||
-            principal.allowedApplications.includes('*') ||
-            principal.allowedApplications.includes(d.applicationCode)
-          );
-        })
-        .filter((d) => d.title.toLowerCase().includes(q.toLowerCase()))
-        .slice(0, 5)
-        .map((d) => ({ id: d.id, title: d.title, classification: d.classification }));
-      toolResult = { matchedDocuments: orgDocs };
+        } catch {
+          // Fall back to authorized local metadata retrieval when RAG engine is offline
+        }
+      }
+
+      const orgDocs =
+        ragMatched ??
+        Array.from(this.state.documents.values())
+          .filter((d) => isSuper || d.organizationId === principal.organizationId)
+          .filter((d) => {
+            if (principal.isAnonymous) {
+              return (
+                d.isPublic &&
+                d.status === DocumentStatus.PUBLISHED &&
+                d.classification === DocumentClassification.PUBLIC
+              );
+            }
+            if (!allowedClassifications.includes(d.classification)) return false;
+            return (
+              isAdmin ||
+              d.applicationCode === 'GLOBAL' ||
+              principal.allowedApplications.includes('*') ||
+              principal.allowedApplications.includes(d.applicationCode)
+            );
+          })
+          .filter((d) => d.title.toLowerCase().includes(q.toLowerCase()))
+          .slice(0, 5)
+          .map((d) => ({ id: d.id, title: d.title, classification: d.classification }));
+      toolResult = { matchedDocuments: orgDocs, retrievalSource: ragMatched ? 'RAG_ENGINE' : 'AUTHORIZED_METADATA' };
       steps.push({
         agentId: 'agent-retrieval',
         category: 'RETRIEVAL',

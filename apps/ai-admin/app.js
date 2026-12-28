@@ -319,8 +319,8 @@ async function api(path, opts = {}) {
 }
 
 const AI_BRAND_SVG = `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-  <path d="M12 2L19.5 6.2V14.8L12 19L4.5 14.8V6.2L12 2Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
-  <path d="M12 6.5L13.7 10.3L17.5 12L13.7 13.7L12 17.5L10.3 13.7L6.5 12L10.3 10.3L12 6.5Z" fill="currentColor"/>
+  <path d="M5 6.5C5 4.843 6.343 3.5 8 3.5H16C17.657 3.5 19 4.843 19 6.5V13.5C19 15.157 17.657 16.5 16 16.5H10.5L6.5 20V16.5H8C6.343 16.5 5 15.157 5 13.5V6.5Z" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/>
+  <path d="M12 6.8L13.1 9.4L15.7 10.5L13.1 11.6L12 14.2L10.9 11.6L8.3 10.5L10.9 9.4L12 6.8Z" fill="currentColor"/>
 </svg>`;
 
 function getAppNameMap() {
