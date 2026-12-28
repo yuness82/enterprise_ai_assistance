@@ -294,6 +294,10 @@ let state = {
     menuMap: { appCol: '', codeCol: '', titleCol: '', routeCol: '' },
   },
   ssoSyncHistory: [],
+  faqTopics: [],
+  faqItems: [],
+  editingTopic: null,
+  editingFaq: null,
 };
 
 async function api(path, opts = {}) {
@@ -391,6 +395,11 @@ async function loadTabData(tab) {
       state.obsMetrics = await api('/observability/metrics');
     }
     if (tab === 'audit') state.auditLogs = await api('/admin/audit-logs');
+    if (tab === 'faq-topics' || tab === 'faq-items') {
+      state.faqTopics = await api('/faq/topics');
+      state.faqItems = await api('/faq/items');
+      state.apps = await api('/registry/applications').catch(() => state.apps);
+    }
   } catch (e) {
     state.errorMsg = e.message;
   }
@@ -965,6 +974,104 @@ function renderBody() {
         </div>
       </div>`;
   }
+  if (state.tab === 'faq-topics') {
+    const et = state.editingTopic;
+    const appOpts = ['HOZOORINO', 'GLOBAL', ...(state.apps || []).map((a) => a.code)].filter((v, i, arr) => v && arr.indexOf(v) === i);
+    const pg = paginateGrid(state.faqTopics, 'faq-topics', (t) => t.updatedAt, (t) => `${t.applicationCode} ${t.title} ${t.description}`);
+    return `
+      <div class="card">
+        <h3>${et ? 'ویرایش موضوع' : 'ثبت موضوع جدید برای هر سامانه'}</h3>
+        <div class="grid">
+          <div><label>کد سامانه</label>
+            <select id="ft-app">
+              ${appOpts.map((c) => `<option value="${escapeAttr(c)}" ${(et?.applicationCode || 'HOZOORINO') === c ? 'selected' : ''}>${c}</option>`).join('')}
+            </select>
+          </div>
+          <div><label>عنوان موضوع</label><input id="ft-title" value="${escapeAttr(et?.title || '')}" placeholder="مثلاً: تردد و حضور و غیاب" /></div>
+          <div><label>توضیحات (اختیاری)</label><input id="ft-desc" value="${escapeAttr(et?.description || '')}" placeholder="توضیح کوتاه درباره این موضوع..." /></div>
+          <div><label>وضعیت</label>
+            <select id="ft-active">
+              <option value="true" ${et?.isActive !== false ? 'selected' : ''}>فعال</option>
+              <option value="false" ${et?.isActive === false ? 'selected' : ''}>غیرفعال</option>
+            </select>
+          </div>
+        </div>
+        <button class="btn" onclick="saveFaqTopic()">${et ? 'ذخیره تغییرات موضوع' : 'ثبت موضوع جدید'}</button>
+        ${et ? `<button class="btn secondary" onclick="cancelEditFaqTopic()">انصراف از ویرایش</button>` : ''}
+
+        ${renderGridToolbar('faq-topics', { searchPlaceholder: 'جستجو بر اساس سامانه یا عنوان موضوع...' })}
+        <div class="table-wrap"><table><thead><tr><th>ردیف</th><th>سامانه</th><th>عنوان موضوع</th><th>توضیحات</th><th>وضعیت</th><th>آخرین بروزرسانی</th><th>عملیات</th></tr></thead>
+        <tbody>${pg.rows.map((t, i) => `<tr>
+          <td><span class="row-num">${pg.start + i + 1}</span></td>
+          <td><code>${t.applicationCode}</code></td>
+          <td><b>${escapeAttr(t.title)}</b></td>
+          <td>${escapeAttr(t.description || '—')}</td>
+          <td><span class="badge ${t.isActive ? 'badge-ok' : 'badge-warn'}">${t.isActive ? 'فعال' : 'غیرفعال'}</span></td>
+          <td>${formatJalaliDateTime(t.updatedAt)}</td>
+          <td style="white-space:nowrap;">
+            <button class="btn secondary sm" onclick="editFaqTopic('${t.id}')">ویرایش</button>
+            <button class="btn secondary sm" onclick="toggleFaqTopic('${t.id}')">${t.isActive ? 'غیرفعال' : 'فعال'}</button>
+            <button class="btn danger sm" onclick="deleteFaqTopic('${t.id}')">حذف</button>
+          </td>
+        </tr>`).join('') || '<tr><td colspan="7">موضوعی ثبت نشده است</td></tr>'}</tbody></table></div>
+        ${renderGridPager('faq-topics', pg)}
+      </div>`;
+  }
+  if (state.tab === 'faq-items') {
+    const ef = state.editingFaq;
+    const appOpts = ['HOZOORINO', 'GLOBAL', ...(state.apps || []).map((a) => a.code)].filter((v, i, arr) => v && arr.indexOf(v) === i);
+    const selectedApp = ef?.applicationCode || 'HOZOORINO';
+    const topicOpts = (state.faqTopics || []).filter((t) => t.applicationCode === selectedApp || t.applicationCode === 'GLOBAL' || !selectedApp);
+    const topicTitleById = new Map((state.faqTopics || []).map((t) => [t.id, t.title]));
+    const pg = paginateGrid(state.faqItems, 'faq-items', (q) => q.updatedAt, (q) => `${q.applicationCode} ${topicTitleById.get(q.topicId) || ''} ${q.question} ${q.answer} ${(q.keywords || []).join(' ')}`);
+    return `
+      <div class="card">
+        <h3>${ef ? 'ویرایش سوال متداول' : 'ثبت سوال و جواب متداول جدید'}</h3>
+        <div class="grid">
+          <div><label>سامانه</label>
+            <select id="fi-app" onchange="onFaqAppChange()">
+              ${appOpts.map((c) => `<option value="${escapeAttr(c)}" ${selectedApp === c ? 'selected' : ''}>${c}</option>`).join('')}
+            </select>
+          </div>
+          <div><label>موضوع</label>
+            <select id="fi-topic">
+              <option value="">-- بدون موضوع خاص --</option>
+              ${topicOpts.map((t) => `<option value="${escapeAttr(t.id)}" ${ef?.topicId === t.id ? 'selected' : ''}>${escapeAttr(t.title)} (${t.applicationCode})</option>`).join('')}
+            </select>
+          </div>
+          <div><label>کلیدواژه‌ها (با ویرگول جدا کنید)</label><input id="fi-keywords" value="${escapeAttr((ef?.keywords || []).join('، '))}" placeholder="تردد، ورود، خروج" /></div>
+          <div><label>وضعیت</label>
+            <select id="fi-active">
+              <option value="true" ${ef?.isActive !== false ? 'selected' : ''}>فعال</option>
+              <option value="false" ${ef?.isActive === false ? 'selected' : ''}>غیرفعال</option>
+            </select>
+          </div>
+        </div>
+        <label>متن سوال</label>
+        <input id="fi-question" value="${escapeAttr(ef?.question || '')}" placeholder="مثلاً: چگونه ترددهای خود را ثبت کنم؟" />
+        <label>پاسخ کامل</label>
+        <textarea id="fi-answer" rows="3" placeholder="پاسخ دقیق برای نمایش به کاربر و استفاده توسط چت‌بات...">${escapeAttr(ef?.answer || '')}</textarea>
+        <button class="btn" onclick="saveFaqItem()">${ef ? 'ذخیره تغییرات سوال' : 'ثبت سوال متداول'}</button>
+        ${ef ? `<button class="btn secondary" onclick="cancelEditFaqItem()">انصراف از ویرایش</button>` : ''}
+
+        ${renderGridToolbar('faq-items', { searchPlaceholder: 'جستجو در سوالات، پاسخ‌ها یا کلیدواژه‌ها...' })}
+        <div class="table-wrap"><table><thead><tr><th>ردیف</th><th>سامانه</th><th>موضوع</th><th>سوال</th><th>پاسخ</th><th>وضعیت</th><th>عملیات</th></tr></thead>
+        <tbody>${pg.rows.map((q, i) => `<tr>
+          <td><span class="row-num">${pg.start + i + 1}</span></td>
+          <td><code>${q.applicationCode}</code></td>
+          <td>${escapeAttr(topicTitleById.get(q.topicId) || 'عمومی')}</td>
+          <td><b>${escapeAttr(q.question)}</b></td>
+          <td style="max-width:300px;">${escapeAttr(q.answer)}</td>
+          <td><span class="badge ${q.isActive ? 'badge-ok' : 'badge-warn'}">${q.isActive ? 'فعال' : 'غیرفعال'}</span></td>
+          <td style="white-space:nowrap;">
+            <button class="btn secondary sm" onclick="editFaqItem('${q.id}')">ویرایش</button>
+            <button class="btn secondary sm" onclick="toggleFaqItem('${q.id}')">${q.isActive ? 'غیرفعال' : 'فعال'}</button>
+            <button class="btn danger sm" onclick="deleteFaqItem('${q.id}')">حذف</button>
+          </td>
+        </tr>`).join('') || '<tr><td colspan="7">سوال متداولی ثبت نشده است</td></tr>'}</tbody></table></div>
+        ${renderGridPager('faq-items', pg)}
+      </div>`;
+  }
   if (state.tab === 'audit') {
     const auditPg = paginateGrid(
       state.auditLogs,
@@ -1075,6 +1182,8 @@ function render() {
     ['doc-storage', '💾 فضای ذخیره‌سازی اسناد'],
     ['backup-restore', '🗄️ پشتیبان‌گیری و بازیابی'],
     ['rag', '🧠 تنظیمات RAG و مدل‌ها'],
+    ['faq-topics', '📂 مدیریت موضوعات (FAQ)'],
+    ['faq-items', '❓ مدیریت سوالات متداول'],
     ['audit', '📜 گزارش‌های ممیزی'],
   ];
   const activeTab = tabs.find(([id]) => id === state.tab);
@@ -1646,5 +1755,67 @@ window.closeAdminTour = async () => {
   }
   render();
 };
+
+window.saveFaqTopic = async () => {
+  state.statusMsg = ''; state.errorMsg = '';
+  const payload = {
+    applicationCode: document.getElementById('ft-app').value,
+    title: document.getElementById('ft-title').value,
+    description: document.getElementById('ft-desc').value,
+    isActive: document.getElementById('ft-active').value === 'true',
+  };
+  try {
+    if (state.editingTopic) {
+      await api(`/faq/topics/${state.editingTopic.id}`, { method: 'PUT', body: JSON.stringify(payload) });
+      state.editingTopic = null;
+      state.statusMsg = 'موضوع با موفقیت ویرایش شد.';
+    } else {
+      await api('/faq/topics', { method: 'POST', body: JSON.stringify(payload) });
+      state.statusMsg = 'موضوع جدید ثبت شد.';
+    }
+    await loadTabData('faq-topics');
+  } catch (e) { state.errorMsg = e.message; render(); }
+};
+window.editFaqTopic = (id) => { state.editingTopic = state.faqTopics.find((t) => t.id === id) || null; render(); };
+window.cancelEditFaqTopic = () => { state.editingTopic = null; render(); };
+window.toggleFaqTopic = async (id) => { await api(`/faq/topics/${id}/toggle`, { method: 'PATCH' }); await loadTabData('faq-topics'); };
+window.deleteFaqTopic = async (id) => { if (!confirm('این موضوع حذف شود؟')) return; await api(`/faq/topics/${id}`, { method: 'DELETE' }); await loadTabData('faq-topics'); };
+
+window.onFaqAppChange = () => {
+  const app = document.getElementById('fi-app')?.value;
+  if (state.editingFaq) state.editingFaq.applicationCode = app;
+  const topicSel = document.getElementById('fi-topic');
+  if (topicSel) {
+    const opts = (state.faqTopics || []).filter((t) => t.applicationCode === app || t.applicationCode === 'GLOBAL');
+    topicSel.innerHTML = `<option value="">-- بدون موضوع خاص --</option>` + opts.map((t) => `<option value="${escapeAttr(t.id)}">${escapeAttr(t.title)} (${t.applicationCode})</option>`).join('');
+  }
+};
+window.saveFaqItem = async () => {
+  state.statusMsg = ''; state.errorMsg = '';
+  const kwRaw = document.getElementById('fi-keywords').value || '';
+  const payload = {
+    applicationCode: document.getElementById('fi-app').value,
+    topicId: document.getElementById('fi-topic').value,
+    question: document.getElementById('fi-question').value,
+    answer: document.getElementById('fi-answer').value,
+    keywords: kwRaw.split(/[،,]+/).map((s) => s.trim()).filter(Boolean),
+    isActive: document.getElementById('fi-active').value === 'true',
+  };
+  try {
+    if (state.editingFaq) {
+      await api(`/faq/items/${state.editingFaq.id}`, { method: 'PUT', body: JSON.stringify(payload) });
+      state.editingFaq = null;
+      state.statusMsg = 'سوال متداول با موفقیت ویرایش شد.';
+    } else {
+      await api('/faq/items', { method: 'POST', body: JSON.stringify(payload) });
+      state.statusMsg = 'سوال متداول جدید ثبت شد.';
+    }
+    await loadTabData('faq-items');
+  } catch (e) { state.errorMsg = e.message; render(); }
+};
+window.editFaqItem = (id) => { state.editingFaq = state.faqItems.find((q) => q.id === id) || null; render(); };
+window.cancelEditFaqItem = () => { state.editingFaq = null; render(); };
+window.toggleFaqItem = async (id) => { await api(`/faq/items/${id}/toggle`, { method: 'PATCH' }); await loadTabData('faq-items'); };
+window.deleteFaqItem = async (id) => { if (!confirm('این سوال متداول حذف شود؟')) return; await api(`/faq/items/${id}`, { method: 'DELETE' }); await loadTabData('faq-items'); };
 
 init();

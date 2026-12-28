@@ -114,6 +114,30 @@ export interface ConversationRecord {
   }>;
 }
 
+export interface FaqTopicRecord {
+  id: string;
+  organizationId: string;
+  applicationCode: string;
+  title: string;
+  description?: string;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface FaqItemRecord {
+  id: string;
+  organizationId: string;
+  applicationCode: string;
+  topicId: string;
+  question: string;
+  answer: string;
+  keywords: string[];
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
 /**
  * Centralized operational state repository backed by IDatabaseProvider when connected,
  * with clean in-memory state mirroring for fast unit/integration testing and bootstrap.
@@ -161,6 +185,8 @@ export class PlatformStateService {
   public syncHistory: Array<{ id: string; source: string; status: string; records: number; syncedAt: string }> = [];
 
   public organizations = new Map<string, OrganizationProfile>();
+  public faqTopics = new Map<string, FaqTopicRecord>();
+  public faqItems = new Map<string, FaqItemRecord>();
   public users = new Map<string, UserRecord>();
   public roles = new Map<string, RoleRecord>();
   public permissions = new Set<string>([
@@ -289,6 +315,88 @@ export class PlatformStateService {
       isSystem: true,
       permissions: ['chatbot:use', 'public:docs:read', 'public:menus:read'],
     });
+
+    const now = new Date().toISOString();
+    this.faqTopics.set('topic-hozoorino-general', {
+      id: 'topic-hozoorino-general',
+      organizationId: 'default-org',
+      applicationCode: 'HOZOORINO',
+      title: 'تردد و حضور و غیاب',
+      description: 'پرسش‌های متداول درباره ثبت تردد، شیفت و کارکرد',
+      isActive: true,
+      createdAt: now,
+      updatedAt: now,
+    });
+    this.faqTopics.set('topic-hozoorino-rules', {
+      id: 'topic-hozoorino-rules',
+      organizationId: 'default-org',
+      applicationCode: 'HOZOORINO',
+      title: 'قوانین، اضافه‌کار و مرخصی',
+      description: 'سوالات مرتبط با موتور قوانین، سقف اضافه‌کار و مرخصی',
+      isActive: true,
+      createdAt: now,
+      updatedAt: now,
+    });
+    this.faqItems.set('faq-seed-1', {
+      id: 'faq-seed-1',
+      organizationId: 'default-org',
+      applicationCode: 'HOZOORINO',
+      topicId: 'topic-hozoorino-general',
+      question: 'چگونه ترددهای خود را مشاهده یا ثبت کنم؟',
+      answer: 'از منوی «تردد و حضور و غیاب» وارد بخش «ترددهای من» یا «ثبت گروهی تردد» شوید. همچنین می‌توانید درخواست اصلاح تردد را از بخش «درخواست‌ها» ثبت نمایید.',
+      keywords: ['تردد', 'ورود', 'خروج', 'حضور', 'غیاب'],
+      isActive: true,
+      createdAt: now,
+      updatedAt: now,
+    });
+    this.faqItems.set('faq-seed-2', {
+      id: 'faq-seed-2',
+      organizationId: 'default-org',
+      applicationCode: 'HOZOORINO',
+      topicId: 'topic-hozoorino-rules',
+      question: 'قوانین اضافه‌کار و مرخصی در کجا تعریف می‌شوند؟',
+      answer: 'در بخش «موتور قوانین» می‌توانید قوانین پویا برای ماژول‌های اضافه‌کار، مرخصی و تردد تعریف، اعتبارسنجی، شبیه‌سازی و منتشر کنید.',
+      keywords: ['قانون', 'قوانین', 'موتور قوانین', 'اضافه کار', 'مرخصی'],
+      isActive: true,
+      createdAt: now,
+      updatedAt: now,
+    });
+  }
+
+  findMatchingFaqs(query: string, applicationCode: string): Array<FaqItemRecord & { topicTitle?: string }> {
+    const q = (query || '').trim().toLowerCase();
+    if (!q) return [];
+    const app = (applicationCode || 'GLOBAL').toUpperCase();
+    const activeTopics = new Map(
+      Array.from(this.faqTopics.values())
+        .filter((t) => t.isActive)
+        .map((t) => [t.id, t]),
+    );
+
+    const scored: Array<{ item: FaqItemRecord & { topicTitle?: string }; score: number }> = [];
+    for (const item of this.faqItems.values()) {
+      if (!item.isActive) continue;
+      if (item.applicationCode !== app && item.applicationCode !== 'GLOBAL' && app !== 'GLOBAL') continue;
+      if (item.topicId && !activeTopics.has(item.topicId)) continue;
+
+      let score = 0;
+      const qWords = q.split(/[\s،,؟?]+/).filter((w) => w.length >= 2);
+      const targetText = `${item.question} ${item.keywords.join(' ')}`.toLowerCase();
+      if (targetText.includes(q)) score += 10;
+      for (const kw of item.keywords) {
+        if (kw && q.includes(kw.toLowerCase())) score += 4;
+      }
+      for (const w of qWords) {
+        if (targetText.includes(w)) score += 2;
+      }
+      if (score >= 4) {
+        scored.push({
+          item: { ...item, topicTitle: activeTopics.get(item.topicId)?.title },
+          score,
+        });
+      }
+    }
+    return scored.sort((a, b) => b.score - a.score).slice(0, 3).map((s) => s.item);
   }
 
   async attachProvider(config: DatabaseConnectionConfig): Promise<IDatabaseProvider> {

@@ -79,6 +79,7 @@ export class ChatController {
       query: body.message,
       applicationCode: appCode === 'GLOBAL' ? undefined : appCode,
     });
+    const matchedFaqs = this.state.findMatchingFaqs(safeMessage, appCode);
 
     let answer = 'پاسخ معتبری در منابع مجاز یافت نشد.';
     let citations: ChatResponsePayload['citations'] = [];
@@ -107,9 +108,30 @@ export class ChatController {
         citations = ragData.citations ?? [];
       }
     } catch {
-      if (navSuggestions.length > 0) {
+      if (matchedFaqs.length > 0) {
+        answer = matchedFaqs[0].answer;
+      } else if (navSuggestions.length > 0) {
         answer = `برای این موضوع می‌توانید به مسیر «${navSuggestions[0].title}» (${navSuggestions[0].route}) مراجعه کنید.`;
       }
+    }
+
+    if (matchedFaqs.length > 0) {
+      if (!answer.includes(matchedFaqs[0].answer) && answer !== matchedFaqs[0].answer && answer !== 'پاسخ معتبری در منابع مجاز یافت نشد.') {
+        answer = `${matchedFaqs[0].answer}\n\n${answer}`;
+      } else if (answer === 'پاسخ معتبری در منابع مجاز یافت نشد.') {
+        answer = matchedFaqs[0].answer;
+      }
+      citations = [
+        {
+          documentId: matchedFaqs[0].id,
+          title: `سوالات متداول (${matchedFaqs[0].topicTitle || 'عمومی'})`,
+          version: 1,
+          section: matchedFaqs[0].question,
+          excerpt: matchedFaqs[0].answer.slice(0, 120),
+          score: 1,
+        },
+        ...citations,
+      ];
     }
 
     const durationMs = Date.now() - start;
@@ -199,6 +221,7 @@ export class ChatController {
       query: body.message,
       applicationCode: appCode === 'GLOBAL' ? undefined : appCode,
     });
+    const matchedFaqs = this.state.findMatchingFaqs(safeMessage, appCode);
 
     let answer = 'پاسخ معتبری در منابع مجاز یافت نشد.';
     let citations: ChatResponsePayload['citations'] = [];
@@ -227,9 +250,30 @@ export class ChatController {
         citations = ragData.citations ?? [];
       }
     } catch {
-      if (navSuggestions.length > 0) {
+      if (matchedFaqs.length > 0) {
+        answer = matchedFaqs[0].answer;
+      } else if (navSuggestions.length > 0) {
         answer = `برای این موضوع می‌توانید به مسیر «${navSuggestions[0].title}» (${navSuggestions[0].route}) مراجعه کنید.`;
       }
+    }
+
+    if (matchedFaqs.length > 0) {
+      if (!answer.includes(matchedFaqs[0].answer) && answer !== matchedFaqs[0].answer && answer !== 'پاسخ معتبری در منابع مجاز یافت نشد.') {
+        answer = `${matchedFaqs[0].answer}\n\n${answer}`;
+      } else if (answer === 'پاسخ معتبری در منابع مجاز یافت نشد.') {
+        answer = matchedFaqs[0].answer;
+      }
+      citations = [
+        {
+          documentId: matchedFaqs[0].id,
+          title: `سوالات متداول (${matchedFaqs[0].topicTitle || 'عمومی'})`,
+          version: 1,
+          section: matchedFaqs[0].question,
+          excerpt: matchedFaqs[0].answer.slice(0, 120),
+          score: 1,
+        },
+        ...citations,
+      ];
     }
 
     // Stream word/token chunks rapidly for smooth ChatGPT-style typing

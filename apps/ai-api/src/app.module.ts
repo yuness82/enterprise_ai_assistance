@@ -36,6 +36,7 @@ import { AiGuardrailsService } from './modules/governance-eval-obs/guardrails.se
 import { GovernanceEvalObsService } from './modules/governance-eval-obs/governance-eval-obs.service';
 import { GovernanceEvalObsController } from './modules/governance-eval-obs/governance-eval-obs.controller';
 import { OnboardingController } from './modules/onboarding/onboarding.controller';
+import { FaqController } from './modules/faq/faq.controller';
 
 @Controller('api/v1/health')
 class HealthController {
@@ -66,6 +67,7 @@ class HealthController {
     AgentsWorkflowsController,
     GovernanceEvalObsController,
     OnboardingController,
+    FaqController,
     AdminController,
   ],
   providers: [
