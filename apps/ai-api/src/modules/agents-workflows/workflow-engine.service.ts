@@ -6,13 +6,17 @@ import { PlatformStateService } from '../../common/platform-state.service';
 import { ToolRegistryService } from './tool-registry.service';
 
 export type WorkflowInstanceStatus =
+  | 'VALIDATING'
   | 'PREPARED'
   | 'AWAITING_APPROVAL'
+  | 'PENDING_APPROVAL'
   | 'APPROVED'
   | 'EXECUTING'
   | 'EXECUTED'
   | 'FAILED'
   | 'REJECTED'
+  | 'EXPIRED'
+  | 'REQUIRES_RECOVERY'
   | 'CANCELLED';
 
 export interface WorkflowInstance {
@@ -30,6 +34,7 @@ export interface WorkflowInstance {
   approvedBy?: string;
   executionResult?: unknown;
   executionError?: string;
+  expiresAt?: string;
   events: Array<{ status: WorkflowInstanceStatus; actorId: string; note?: string; timestamp: string }>;
   createdAt: string;
 }
@@ -58,6 +63,7 @@ export class WorkflowEngineService {
       payload: Record<string, unknown>;
       requiresApproval?: boolean;
       idempotencyKey?: string;
+      ttlSeconds?: number;
     },
     principal: ResolvedPrincipal,
   ) {
@@ -89,6 +95,7 @@ export class WorkflowEngineService {
       idempotencyKey: dto.idempotencyKey,
       requiresApproval,
       status,
+      expiresAt: dto.ttlSeconds ? new Date(Date.now() + dto.ttlSeconds * 1000).toISOString() : undefined,
       events: [
         {
           status,
@@ -114,8 +121,18 @@ export class WorkflowEngineService {
     if (wf.organizationId !== principal.organizationId && !principal.roles.includes('SUPER_ADMIN')) {
       throw new ForbiddenException('دسترسی غیرمجاز');
     }
-    if (wf.status !== 'AWAITING_APPROVAL' && wf.status !== 'PREPARED') {
+    if (wf.status !== 'AWAITING_APPROVAL' && wf.status !== 'PENDING_APPROVAL' && wf.status !== 'PREPARED') {
       throw new BadRequestException(`فرآیند در وضعیت ${wf.status} قابل تایید مجدد نیست`);
+    }
+    if (wf.expiresAt && new Date(wf.expiresAt).getTime() <= Date.now()) {
+      wf.status = 'EXPIRED';
+      wf.events.push({
+        status: 'EXPIRED',
+        actorId: principal.principalId,
+        note: 'مهلت تایید فرآیند به پایان رسید',
+        timestamp: new Date().toISOString(),
+      });
+      throw new BadRequestException('مهلت تایید این فرآیند منقضی شده است');
     }
 
     if (decision === 'REJECT') {

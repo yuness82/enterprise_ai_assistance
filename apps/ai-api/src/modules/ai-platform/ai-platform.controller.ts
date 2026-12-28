@@ -68,6 +68,12 @@ export class AiPlatformController {
   }
 
   @RequirePermissions('ai.gateway.manage')
+  @Post('models/:id/verify')
+  verifyModelReadiness(@Param('id') id: string) {
+    return this.gateway.verifyModelReadiness(id);
+  }
+
+  @RequirePermissions('ai.gateway.manage')
   @Get('gateway/stats')
   getGatewayStats() {
     return this.gateway.getGatewayStats();

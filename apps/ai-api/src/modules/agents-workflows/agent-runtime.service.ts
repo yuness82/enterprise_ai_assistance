@@ -1,7 +1,8 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { ResolvedPrincipal } from '@enterprise-ai/shared-types';
 import { v4 as uuid } from 'uuid';
 import { PlatformStateService } from '../../common/platform-state.service';
+import { AiGatewayService } from '../ai-platform/ai-gateway.service';
 import { ToolRegistryService } from './tool-registry.service';
 
 export type AgentCategory =
@@ -66,6 +67,7 @@ export class AgentRuntimeService {
   constructor(
     private readonly state: PlatformStateService,
     private readonly toolRegistry: ToolRegistryService,
+    @Optional() private readonly gateway?: AiGatewayService,
   ) {
     const defaults: AgentDefinition[] = [
       {
@@ -271,12 +273,36 @@ export class AgentRuntimeService {
 
     // Step 3: Evaluation Agent
     const tEval = Date.now();
+    let modelMode: 'LLM' | 'DETERMINISTIC_FALLBACK' = 'DETERMINISTIC_FALLBACK';
+    let modelErrorState: string | undefined;
+    let finalOutput: string | undefined;
+    if (this.gateway) {
+      const llmResp = await this.gateway.invokeModel(
+        'AGENT',
+        [
+          { role: 'system', content: 'شما عامل هماهنگ‌کننده سازمانی هستید. خروجی کوتاه و مستند ارائه دهید.' },
+          { role: 'user', content: `پرسش: ${query}\nقصد تشخیص‌داده‌شده: ${classified.intent}` },
+        ],
+        principal,
+        { timeoutMs: 3000 },
+      );
+      if (llmResp.ok) {
+        finalOutput = llmResp.text;
+        modelMode = 'LLM';
+      } else {
+        modelErrorState = llmResp.errorState;
+      }
+    }
+
     steps.push({
       agentId: 'agent-evaluation',
       category: 'EVALUATION',
       status: 'COMPLETED',
       durationMs: Date.now() - tEval,
-      summary: 'خروجی با سیاست‌های امنیتی و تفویض اختیار سازمان تطبیق داده شد',
+      summary:
+        modelMode === 'LLM'
+          ? 'خروجی توسط مدل زبانی درگاه AI پالایش و با سیاست‌های امنیتی تطبیق داده شد'
+          : `خروجی با روش قطعی (Deterministic) و سیاست‌های امنیتی تطبیق داده شد (${modelErrorState ?? 'GATEWAY_OFFLINE'})`,
     });
 
     const executionId = `exec-${uuid().slice(0, 8)}`;
@@ -294,7 +320,7 @@ export class AgentRuntimeService {
     };
     this.executions.unshift(record);
     if (this.executions.length > 500) this.executions.pop();
-    return { ...record, toolResult };
+    return { ...record, toolResult, finalOutput, modelMode };
   }
 
   listExecutions(principal: ResolvedPrincipal) {

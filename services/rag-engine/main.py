@@ -1,7 +1,7 @@
 import os
 from typing import Dict, List, Optional
 import httpx
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 from qdrant_client import QdrantClient
 from qdrant_client.models import FieldCondition, Filter, MatchAny, MatchValue
@@ -16,6 +16,7 @@ LLM_URL = os.getenv("LLM_SERVER_URL", "http://llm-server:8003")
 
 
 class ScopeFilter(BaseModel):
+    organization_id: str
     allowed_classifications: List[str]
     allowed_application_codes: List[str]
     public_only: bool = False
@@ -34,7 +35,13 @@ def health():
 
 
 def build_qdrant_auth_filter(scope: ScopeFilter) -> Filter:
+    if not scope.organization_id or not scope.organization_id.strip():
+        raise HTTPException(
+            status_code=400,
+            detail="organization_id is required for tenant-isolated Qdrant retrieval",
+        )
     must_conditions = [
+        FieldCondition(key="organization_id", match=MatchValue(value=scope.organization_id.strip())),
         FieldCondition(key="classification", match=MatchAny(any=scope.allowed_classifications)),
         FieldCondition(key="application_code", match=MatchAny(any=scope.allowed_application_codes)),
     ]

@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Body,
   Controller,
+  ForbiddenException,
   Get,
   NotFoundException,
   Param,
@@ -116,6 +117,9 @@ export class DocumentsController {
   ) {
     const doc = this.state.documents.get(id);
     if (!doc) throw new NotFoundException('Document not found');
+    if (doc.organizationId !== req.principal.organizationId && !req.principal.roles.includes('SUPER_ADMIN')) {
+      throw new ForbiddenException('دسترسی به انتشار سند سازمان دیگر مجاز نیست');
+    }
 
     if (body.isPublic) {
       if (!body.confirmPublicExposure) {
@@ -142,9 +146,12 @@ export class DocumentsController {
 
   @RequirePermissions('admin:documents')
   @Post(':id/archive')
-  archiveDocument(@Param('id') id: string) {
+  archiveDocument(@Param('id') id: string, @Req() req: { principal: ResolvedPrincipal }) {
     const doc = this.state.documents.get(id);
     if (!doc) throw new NotFoundException('Document not found');
+    if (doc.organizationId !== req.principal.organizationId && !req.principal.roles.includes('SUPER_ADMIN')) {
+      throw new ForbiddenException('دسترسی به بایگانی سند سازمان دیگر مجاز نیست');
+    }
     doc.status = DocumentStatus.OBSOLETE;
     doc.isPublic = false;
     return doc;

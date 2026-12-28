@@ -1,11 +1,22 @@
 import { BadRequestException, Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { ResolvedPrincipal } from '@enterprise-ai/shared-types';
+import * as fs from 'fs';
 import { v4 as uuid } from 'uuid';
 import { PlatformStateService } from '../../common/platform-state.service';
 import { ResourceManagementService } from './resource-management.service';
 
 export type ModelProviderType = 'LLAMA_CPP' | 'OLLAMA' | 'VLLM' | 'OPENAI_COMPATIBLE' | 'CUSTOM_LOCAL';
 export type ModelTaskRole = 'CHAT' | 'INTENT' | 'DOCUMENT' | 'VISION' | 'AGENT' | 'EMBEDDING' | 'RERANKER' | 'FALLBACK';
+export type ModelHealthState =
+  | 'READY'
+  | 'LOADING'
+  | 'UNAVAILABLE'
+  | 'OVERLOADED'
+  | 'TIMEOUT'
+  | 'FAILED'
+  | 'UNLOADED'
+  | 'HEALTHY'
+  | 'DEGRADED';
 
 export interface RegisteredAiModel {
   id: string;
@@ -22,7 +33,9 @@ export interface RegisteredAiModel {
   priority: number;
   fallbackModelId?: string;
   isActive: boolean;
-  healthState: 'HEALTHY' | 'DEGRADED' | 'UNLOADED';
+  healthState: ModelHealthState;
+  lastHealthCheckAt?: string;
+  lastError?: string;
 }
 
 @Injectable()
@@ -190,5 +203,142 @@ export class AiGatewayService {
       registeredModelsCount: this.models.size,
       activeModels: Array.from(this.models.values()).filter((m) => m.isActive),
     };
+  }
+
+  /**
+   * Performs a real readiness check against HTTP model endpoints or local model files.
+   * Updates healthState to READY, LOADING, UNAVAILABLE, OVERLOADED, TIMEOUT, or FAILED.
+   */
+  async verifyModelReadiness(modelId: string, timeoutMs = 2500): Promise<RegisteredAiModel> {
+    const model = this.models.get(modelId);
+    if (!model) throw new BadRequestException('مدل یافت نشد');
+
+    const target = model.modelPathOrEndpoint.trim();
+    model.lastHealthCheckAt = new Date().toISOString();
+
+    if (!/^https?:\/\//i.test(target)) {
+      if (fs.existsSync(target)) {
+        model.healthState = 'READY';
+        model.lastError = undefined;
+      } else {
+        model.healthState = 'UNAVAILABLE';
+        model.lastError = `فایل مدل در مسیر ${target} یافت نشد`;
+      }
+      return model;
+    }
+
+    const base = target.replace(/\/+$/, '');
+    const probeUrl = `${base}/health`;
+    try {
+      const resp = await fetch(probeUrl, {
+        method: 'GET',
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      if (resp.ok) {
+        model.healthState = 'READY';
+        model.lastError = undefined;
+        this.circuitFailures.set(model.id, 0);
+      } else if (resp.status === 429) {
+        model.healthState = 'OVERLOADED';
+        model.lastError = `HTTP ${resp.status}`;
+      } else if (resp.status === 503 || resp.status === 502) {
+        model.healthState = 'UNAVAILABLE';
+        model.lastError = `HTTP ${resp.status}`;
+      } else {
+        model.healthState = 'FAILED';
+        model.lastError = `HTTP ${resp.status}`;
+      }
+    } catch (err) {
+      const isTimeout = err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError');
+      model.healthState = isTimeout ? 'TIMEOUT' : 'UNAVAILABLE';
+      model.lastError = err instanceof Error ? err.message : 'Model endpoint unreachable';
+    }
+    return model;
+  }
+
+  /**
+   * Executes real inference against a configured HTTP model endpoint.
+   * Never fabricates fake LLM output when the model is unavailable or fails.
+   */
+  async invokeModel(
+    taskRole: ModelTaskRole,
+    messages: Array<{ role: string; content: string }>,
+    principal: ResolvedPrincipal,
+    opts?: { timeoutMs?: number },
+  ): Promise<
+    | { ok: true; text: string; modelId: string; usedFallback: boolean; traceId: string }
+    | { ok: false; errorState: 'UNAVAILABLE' | 'OVERLOADED' | 'TIMEOUT' | 'FAILED'; errorMessage: string; modelId: string; traceId: string }
+  > {
+    const route = this.routeRequest(taskRole, principal);
+    const model = route.selectedModel;
+    const endpoint = model.modelPathOrEndpoint.trim();
+
+    if (!/^https?:\/\//i.test(endpoint)) {
+      model.healthState = 'UNAVAILABLE';
+      model.lastError = 'No HTTP inference endpoint configured for local model path';
+      return {
+        ok: false,
+        errorState: 'UNAVAILABLE',
+        errorMessage: 'سرویس استنتاج HTTP برای مدل محلی متصل نیست.',
+        modelId: model.id,
+        traceId: route.traceId,
+      };
+    }
+
+    const base = endpoint.replace(/\/+$/, '');
+    const timeoutMs = opts?.timeoutMs ?? 8000;
+    try {
+      const resp = await fetch(`${base}/generate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ messages, temperature: 0.15 }),
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      if (!resp.ok) {
+        const failures = (this.circuitFailures.get(model.id) ?? 0) + 1;
+        this.circuitFailures.set(model.id, failures);
+        const errorState = resp.status === 429 ? 'OVERLOADED' : resp.status === 503 ? 'UNAVAILABLE' : 'FAILED';
+        model.healthState = errorState;
+        model.lastError = `HTTP ${resp.status}`;
+        return {
+          ok: false,
+          errorState,
+          errorMessage: `خطای سرویس مدل زبانی (HTTP ${resp.status})`,
+          modelId: model.id,
+          traceId: route.traceId,
+        };
+      }
+      const data = (await resp.json()) as { text?: string; choices?: Array<{ message?: { content?: string } }> };
+      const text = data.text ?? data.choices?.[0]?.message?.content;
+      if (!text || !text.trim()) {
+        model.healthState = 'FAILED';
+        model.lastError = 'Empty model response';
+        return {
+          ok: false,
+          errorState: 'FAILED',
+          errorMessage: 'پاسخ خالی از سرویس مدل دریافت شد.',
+          modelId: model.id,
+          traceId: route.traceId,
+        };
+      }
+      this.circuitFailures.set(model.id, 0);
+      model.healthState = 'READY';
+      model.lastError = undefined;
+      return { ok: true, text, modelId: model.id, usedFallback: route.usedFallback, traceId: route.traceId };
+    } catch (err) {
+      const failures = (this.circuitFailures.get(model.id) ?? 0) + 1;
+      this.circuitFailures.set(model.id, failures);
+      const isTimeout = err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError');
+      const errorState = isTimeout ? 'TIMEOUT' : 'UNAVAILABLE';
+      model.healthState = errorState;
+      model.lastError = err instanceof Error ? err.message : 'Inference request failed';
+      return {
+        ok: false,
+        errorState,
+        errorMessage: isTimeout ? 'زمان انتظار پاسخ مدل زبانی به پایان رسید.' : 'اتصال به سرویس مدل زبانی برقرار نشد.',
+        modelId: model.id,
+        traceId: route.traceId,
+      };
+    }
   }
 }

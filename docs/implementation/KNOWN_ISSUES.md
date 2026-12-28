@@ -1,5 +1,6 @@
 # Known Issues & Environment Notes
 
-1. **Docker Daemon on Windows Host:** Local `docker compose` CLI checks on this Windows host may encounter `~/.docker/config.json` access restrictions; container orchestration should be verified on the target Linux server.
-2. **Native `argon2` Prebuilds:** When `npm install` runs with `allowScripts` disabled, `CryptoService` automatically uses Node.js built-in `crypto.scrypt` (`$scrypt$...`) fallback for local development/testing while `argon2id` runs in Docker Linux builds.
-3. **Offline LLM Weights:** `llm-server` and `embedding-server` require GGUF and BGE-M3 weights mounted in `./models` on the target host; in CI/local tests without mounted weights, deterministic fallback responses are used.
+1. **Docker Daemon on Windows Host:** Local `docker compose` CLI checks on this Windows host may encounter `~/.docker/config.json` access restrictions; container orchestration is verified on the target Linux server (`195.254.165.107`).
+2. **Python `document-worker` Dependencies on Windows Host:** Running `services/document-worker/test_parser.py` directly on Windows fails with `ModuleNotFoundError: No module named 'fitz'` because `pymupdf` and `tesseract-ocr-fas` are packaged inside `services/document-worker/Dockerfile`.
+3. **Production VPS Hardware Constraints (`195.254.165.107`):** The current target VPS has 3.8 GiB RAM and runs `ai-api`, `ai-admin`, `traffic-backend`, `traffic-frontend`, `traffic-oauth`, `postgres18`, and `traffic-redis`. Full GPU/64 GB LLM (`llm-server`), `embedding-server`, `qdrant`, and `document-worker` containers are **DEFERRED_WITH_REASON** until deployed on a 64 GB RAM host with mounted GGUF/BGE-M3 weights.
+4. **Native `argon2` Prebuilds:** When `npm install` runs with `allowScripts` disabled, `CryptoService` automatically uses Node.js built-in `crypto.scrypt` (`$scrypt$...`) fallback for local development/testing while `argon2id` runs in Docker Linux builds.

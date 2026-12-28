@@ -79,10 +79,11 @@ export class ChatController {
       query: body.message,
       applicationCode: appCode === 'GLOBAL' ? undefined : appCode,
     });
-    const matchedFaqs = this.state.findMatchingFaqs(safeMessage, appCode);
+    const matchedFaqs = this.state.findMatchingFaqs(safeMessage, appCode, req.principal.organizationId);
 
     let answer = 'پاسخ معتبری در منابع مجاز یافت نشد.';
     let citations: ChatResponsePayload['citations'] = [];
+    let ragUnavailable = false;
 
     try {
       const ragResp = await fetch(`${this.ragUrl}/query`, {
@@ -92,6 +93,7 @@ export class ChatController {
           query: body.message,
           application_code: appCode,
           scope_filter: {
+            organization_id: scope.organizationId,
             allowed_classifications: scope.allowedClassifications,
             allowed_application_codes: scope.allowedApplicationCodes,
             public_only: scope.publicOnly,
@@ -106,12 +108,20 @@ export class ChatController {
         };
         answer = ragData.answer;
         citations = ragData.citations ?? [];
+      } else {
+        ragUnavailable = true;
       }
     } catch {
+      ragUnavailable = true;
+    }
+
+    if (ragUnavailable) {
       if (matchedFaqs.length > 0) {
         answer = matchedFaqs[0].answer;
       } else if (navSuggestions.length > 0) {
         answer = `برای این موضوع می‌توانید به مسیر «${navSuggestions[0].title}» (${navSuggestions[0].route}) مراجعه کنید.`;
+      } else {
+        answer = 'سرویس پاسخ‌گویی هوشمند در حال حاضر در دسترس نیست. لطفاً وضعیت سرویس RAG یا مدل زبانی را بررسی کنید.';
       }
     }
 
@@ -142,7 +152,7 @@ export class ChatController {
       intent: 'CHAT_QA',
       modelId: route.selectedModel.name,
       latencyMs: durationMs,
-      outcome: 'SUCCESS',
+      outcome: ragUnavailable && matchedFaqs.length === 0 && navSuggestions.length === 0 ? 'ERROR' : 'SUCCESS',
     });
     const appMeta = this.state.applications.get(appCode);
     const persisted = await this.conversationStorage.persistExchange({
@@ -221,10 +231,11 @@ export class ChatController {
       query: body.message,
       applicationCode: appCode === 'GLOBAL' ? undefined : appCode,
     });
-    const matchedFaqs = this.state.findMatchingFaqs(safeMessage, appCode);
+    const matchedFaqs = this.state.findMatchingFaqs(safeMessage, appCode, req.principal.organizationId);
 
     let answer = 'پاسخ معتبری در منابع مجاز یافت نشد.';
     let citations: ChatResponsePayload['citations'] = [];
+    let ragUnavailable = false;
 
     try {
       const ragResp = await fetch(`${this.ragUrl}/query`, {
@@ -234,6 +245,7 @@ export class ChatController {
           query: body.message,
           application_code: appCode,
           scope_filter: {
+            organization_id: scope.organizationId,
             allowed_classifications: scope.allowedClassifications,
             allowed_application_codes: scope.allowedApplicationCodes,
             public_only: scope.publicOnly,
@@ -248,12 +260,20 @@ export class ChatController {
         };
         answer = ragData.answer;
         citations = ragData.citations ?? [];
+      } else {
+        ragUnavailable = true;
       }
     } catch {
+      ragUnavailable = true;
+    }
+
+    if (ragUnavailable) {
       if (matchedFaqs.length > 0) {
         answer = matchedFaqs[0].answer;
       } else if (navSuggestions.length > 0) {
         answer = `برای این موضوع می‌توانید به مسیر «${navSuggestions[0].title}» (${navSuggestions[0].route}) مراجعه کنید.`;
+      } else {
+        answer = 'سرویس پاسخ‌گویی هوشمند در حال حاضر در دسترس نیست. لطفاً وضعیت سرویس RAG یا مدل زبانی را بررسی کنید.';
       }
     }
 
@@ -291,7 +311,7 @@ export class ChatController {
       intent: 'CHAT_QA',
       modelId: route.selectedModel.name,
       latencyMs: durationMs,
-      outcome: 'SUCCESS',
+      outcome: ragUnavailable && matchedFaqs.length === 0 && navSuggestions.length === 0 ? 'ERROR' : 'SUCCESS',
     });
     const appMeta = this.state.applications.get(appCode);
     const persisted = await this.conversationStorage.persistExchange({

@@ -180,6 +180,8 @@ export class PlatformStateService {
     threads: 16,
   };
 
+  public ramPolicy: Record<string, unknown> | null = null;
+
   public ssoApiConfig: Record<string, unknown> | null = null;
   public ssoDbConfig: (DatabaseConnectionConfig & { passwordEncrypted?: string }) | null = null;
   public syncHistory: Array<{ id: string; source: string; status: string; records: number; syncedAt: string }> = [];
@@ -363,7 +365,11 @@ export class PlatformStateService {
     });
   }
 
-  findMatchingFaqs(query: string, applicationCode: string): Array<FaqItemRecord & { topicTitle?: string }> {
+  findMatchingFaqs(
+    query: string,
+    applicationCode: string,
+    organizationId?: string,
+  ): Array<FaqItemRecord & { topicTitle?: string }> {
     const q = (query || '').trim().toLowerCase();
     if (!q) return [];
     const app = (applicationCode || 'GLOBAL').toUpperCase();
@@ -376,6 +382,9 @@ export class PlatformStateService {
     const scored: Array<{ item: FaqItemRecord & { topicTitle?: string }; score: number }> = [];
     for (const item of this.faqItems.values()) {
       if (!item.isActive) continue;
+      if (organizationId && item.organizationId && item.organizationId !== organizationId && item.organizationId !== 'default-org') {
+        continue;
+      }
       if (item.applicationCode !== app && item.applicationCode !== 'GLOBAL' && app !== 'GLOBAL') continue;
       if (item.topicId && !activeTopics.has(item.topicId)) continue;
 

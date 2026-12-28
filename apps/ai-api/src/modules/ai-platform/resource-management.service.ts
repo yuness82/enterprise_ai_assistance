@@ -115,6 +115,7 @@ export class ResourceManagementService {
     const preset = PREDEFINED_RAM_PROFILES[profileName];
     if (!preset) throw new BadRequestException('پروفایل منابع نامعتبر است');
     this.policy = { ...preset };
+    this.state.ramPolicy = { ...this.policy };
     this.state.recordAudit({
       actorId: actor.principalId,
       actorType: actor.principalType,
@@ -148,6 +149,7 @@ export class ResourceManagementService {
     }
 
     this.policy = merged;
+    this.state.ramPolicy = { ...merged };
     this.state.recordAudit({
       actorId: actor.principalId,
       actorType: actor.principalType,

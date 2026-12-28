@@ -16,6 +16,7 @@ EMBEDDING_URL = os.getenv("EMBEDDING_SERVER_URL", "http://embedding-server:8002"
 
 class ProcessDocumentRequest(BaseModel):
     document_id: str
+    organization_id: str
     title: str
     version: int
     file_path: str
@@ -31,6 +32,8 @@ def health():
 
 @app.post("/process")
 async def process_document(req: ProcessDocumentRequest):
+    if not req.organization_id or not req.organization_id.strip():
+        raise ValueError("organization_id is required for tenant-isolated indexing")
     blocks = extract_text_from_file(req.file_path)
     chunks = semantic_chunk_blocks(blocks)
     if not chunks:
@@ -58,6 +61,7 @@ async def process_document(req: ProcessDocumentRequest):
                 vector=vec,
                 payload={
                     "document_id": req.document_id,
+                    "organization_id": req.organization_id.strip(),
                     "title": req.title,
                     "version": req.version,
                     "application_code": req.application_code,
@@ -65,6 +69,9 @@ async def process_document(req: ProcessDocumentRequest):
                     "is_public": req.is_public,
                     "page": chunk.get("page", 1),
                     "section": chunk.get("section", ""),
+                    "element_type": chunk.get("element_type", "text"),
+                    "ocr_engine": chunk.get("ocr_engine"),
+                    "ocr_confidence": chunk.get("ocr_confidence"),
                     "text": chunk["text"],
                     "chunk_index": idx,
                 },
