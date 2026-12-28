@@ -210,9 +210,28 @@ export class ToolRegistryService {
   ): Record<string, unknown> {
     if (tool.endpointOrTarget === 'registry:menus') {
       const q = String(params.query ?? '').toLowerCase();
+      const isSuper = principal.roles.includes('SUPER_ADMIN');
+      const isAdmin = isSuper || principal.roles.includes('ADMIN');
       const matched = Array.from(this.state.menus.values())
         .filter((m) => m.isActive)
-        .filter((m) => !principal.isAnonymous || m.isPublic)
+        .filter((m) => isSuper || m.organizationId === principal.organizationId)
+        .filter((m) => {
+          const app = this.state.applications.get(m.applicationCode);
+          if (principal.isAnonymous) {
+            return m.isPublic && (!app || (app.isActive && app.publicAccessEnabled));
+          }
+          if (app && !app.isActive) return false;
+          const appAllowed =
+            isAdmin ||
+            m.applicationCode === 'GLOBAL' ||
+            principal.allowedApplications.includes('*') ||
+            principal.allowedApplications.includes(m.applicationCode);
+          if (!appAllowed) return false;
+          if (m.requiredPermission && !isAdmin && !principal.permissions.includes(m.requiredPermission)) {
+            return false;
+          }
+          return true;
+        })
         .filter(
           (m) =>
             !q ||

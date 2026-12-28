@@ -1,6 +1,7 @@
 import asyncio
 import os
 import time
+import uuid
 import psutil
 from typing import List, Optional
 from fastapi import FastAPI, HTTPException
@@ -37,11 +38,21 @@ class GenerateRequest(BaseModel):
     stream: bool = False
 
 
+def get_model_state() -> str:
+    if _llm is not None:
+        return "MODEL_READY"
+    if not os.path.isfile(MODEL_PATH):
+        return "MODEL_NOT_CONFIGURED"
+    return "MODEL_UNAVAILABLE"
+
+
 @app.get("/health")
 def health():
     vm = psutil.virtual_memory()
+    state = get_model_state()
     return {
-        "status": "ok",
+        "status": "ok" if state == "MODEL_READY" else "degraded",
+        "state": state,
         "service": "llm-server",
         "model_loaded": _llm is not None,
         "model_path": MODEL_PATH,
@@ -56,20 +67,30 @@ def health():
 @app.post("/generate")
 async def generate(req: GenerateRequest):
     start = time.time()
+    correlation_id = str(uuid.uuid4())
+    state = get_model_state()
+    if _llm is None:
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "error_code": state,
+                "message": f"LLM model is not loaded ({MODEL_PATH})",
+                "correlation_id": correlation_id,
+            },
+        )
     try:
         await asyncio.wait_for(_semaphore.acquire(), timeout=30.0)
     except asyncio.TimeoutError:
-        raise HTTPException(status_code=503, detail="LLM inference queue is full; please retry")
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "error_code": "MODEL_OVERLOADED",
+                "message": "LLM inference queue is full; please retry",
+                "correlation_id": correlation_id,
+            },
+        )
 
     try:
-        if _llm is None:
-            # Grounded deterministic fallback when GGUF weights are absent in test/CI
-            user_prompt = next((m.content for m in reversed(req.messages) if m.role == "user"), "")
-            return {
-                "text": f"پاسخ بر اساس اسناد بازیابی‌شده آماده شد. (مدل GGUF در مسیر {MODEL_PATH} بارگذاری نشده است؛ پرسش: {user_prompt[:120]})",
-                "tokens_generated": 24,
-                "latency_ms": int((time.time() - start) * 1000),
-            }
 
         formatted = [{"role": m.role, "content": m.content} for m in req.messages]
         if req.stream:

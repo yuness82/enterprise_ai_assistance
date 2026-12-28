@@ -192,18 +192,37 @@ export class ResourceManagementService {
 
   acquireInferenceSlot(): { acquired: boolean; degraded: boolean } {
     if (this.activeInferences >= this.policy.maximum_concurrent_inference) {
-      if (this.queuedRequests >= this.policy.maximum_queue_size) {
-        return { acquired: false, degraded: true };
-      }
-      this.queuedRequests += 1;
-      return { acquired: true, degraded: true };
+      return { acquired: false, degraded: true };
     }
     this.activeInferences += 1;
     return { acquired: true, degraded: false };
   }
 
-  releaseInferenceSlot(wasQueued = false) {
-    if (wasQueued && this.queuedRequests > 0) this.queuedRequests -= 1;
-    else if (this.activeInferences > 0) this.activeInferences -= 1;
+  async acquireInferenceSlotAsync(timeoutMs = 2000): Promise<{ acquired: boolean; queued: boolean; reason?: string }> {
+    if (this.activeInferences < this.policy.maximum_concurrent_inference) {
+      this.activeInferences += 1;
+      return { acquired: true, queued: false };
+    }
+    if (this.queuedRequests >= this.policy.maximum_queue_size) {
+      return { acquired: false, queued: false, reason: 'QUEUE_FULL' };
+    }
+    this.queuedRequests += 1;
+    const deadline = Date.now() + timeoutMs;
+    try {
+      while (Date.now() < deadline) {
+        if (this.activeInferences < this.policy.maximum_concurrent_inference) {
+          this.activeInferences += 1;
+          return { acquired: true, queued: true };
+        }
+        await new Promise((r) => setTimeout(r, 25));
+      }
+      return { acquired: false, queued: true, reason: 'QUEUE_TIMEOUT' };
+    } finally {
+      if (this.queuedRequests > 0) this.queuedRequests -= 1;
+    }
+  }
+
+  releaseInferenceSlot(_wasQueued = false) {
+    if (this.activeInferences > 0) this.activeInferences -= 1;
   }
 }

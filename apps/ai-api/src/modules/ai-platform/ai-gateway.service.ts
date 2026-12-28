@@ -287,6 +287,20 @@ export class AiGatewayService {
 
     const base = endpoint.replace(/\/+$/, '');
     const timeoutMs = opts?.timeoutMs ?? 8000;
+    const slot = await this.resources.acquireInferenceSlotAsync(Math.min(timeoutMs, 2000));
+    if (!slot.acquired) {
+      this.gatewayMetrics.rejectedByBackpressure += 1;
+      model.healthState = 'OVERLOADED';
+      model.lastError = slot.reason ?? 'CONCURRENCY_LIMIT_REACHED';
+      return {
+        ok: false,
+        errorState: 'OVERLOADED',
+        errorMessage: 'ظرفیت هم‌زمانی پردازش مدل تکمیل است؛ لطفاً لحظاتی دیگر تلاش کنید.',
+        modelId: model.id,
+        traceId: route.traceId,
+      };
+    }
+
     try {
       const resp = await fetch(`${base}/generate`, {
         method: 'POST',
@@ -339,6 +353,8 @@ export class AiGatewayService {
         modelId: model.id,
         traceId: route.traceId,
       };
+    } finally {
+      this.resources.releaseInferenceSlot();
     }
   }
 }

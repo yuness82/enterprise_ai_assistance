@@ -41,7 +41,9 @@ export interface WorkflowInstance {
 
 @Injectable()
 export class WorkflowEngineService {
-  private instances = new Map<string, WorkflowInstance>();
+  private get instances(): Map<string, WorkflowInstance> {
+    return this.state.workflowInstances as Map<string, WorkflowInstance>;
+  }
 
   constructor(
     private readonly state: PlatformStateService,
@@ -210,17 +212,12 @@ export class WorkflowEngineService {
     });
 
     try {
-      if (wf.toolId) {
-        wf.executionResult = await this.tools.executeTool(wf.toolId, wf.payload, principal, {
-          skipApprovalCheck: true,
-        });
-      } else {
-        wf.executionResult = {
-          workflowCode: wf.workflowCode,
-          validatedPayloadKeys: Object.keys(wf.payload),
-          completedAt: new Date().toISOString(),
-        };
+      if (!wf.toolId) {
+        throw new BadRequestException('فرآیند فاقد ابزار یا هندلر اجرایی معتبر است و قابل اجرا نیست');
       }
+      wf.executionResult = await this.tools.executeTool(wf.toolId, wf.payload, principal, {
+        skipApprovalCheck: true,
+      });
       wf.executionError = undefined;
       wf.status = 'EXECUTED';
       wf.events.push({

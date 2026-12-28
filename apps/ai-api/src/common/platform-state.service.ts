@@ -239,6 +239,8 @@ export class PlatformStateService {
   public revokedTokens = new Set<string>();
   public refreshTokens = new Map<string, { userId: string; expiresAt: number }>();
   public auditLogs: AuditLogRecord[] = [];
+  public workflowInstances = new Map<string, any>();
+  public agentExecutions: any[] = [];
 
   constructor() {
     this.organizations.set('default-org', {
@@ -290,6 +292,8 @@ export class PlatformStateService {
         applications: Array.from(this.applications.entries()),
         menus: Array.from(this.menus.entries()),
         documents: Array.from(this.documents.entries()),
+        workflowInstances: Array.from(this.workflowInstances.entries()),
+        agentExecutions: this.agentExecutions.slice(0, 500),
         auditLogs: this.auditLogs.slice(0, 1000),
       };
       const tmpPath = `${filePath}.tmp`;
@@ -324,6 +328,8 @@ export class PlatformStateService {
       if (Array.isArray(data.applications)) this.applications = new Map(data.applications as Array<[string, ApplicationRecord]>);
       if (Array.isArray(data.menus)) this.menus = new Map(data.menus as Array<[string, MenuRecord]>);
       if (Array.isArray(data.documents)) this.documents = new Map(data.documents as Array<[string, DocumentRecord]>);
+      if (Array.isArray(data.workflowInstances)) this.workflowInstances = new Map(data.workflowInstances as Array<[string, any]>);
+      if (Array.isArray(data.agentExecutions)) this.agentExecutions = data.agentExecutions as any[];
       if (Array.isArray(data.auditLogs)) this.auditLogs = data.auditLogs as AuditLogRecord[];
     } catch {
       // Ignore corrupt snapshot and fall back to clean seeded state

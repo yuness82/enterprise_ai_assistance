@@ -69,7 +69,7 @@ async def process_document(req: ProcessDocumentRequest):
                     "is_public": req.is_public,
                     "page": chunk.get("page", 1),
                     "section": chunk.get("section", ""),
-                    "element_type": chunk.get("element_type", "text"),
+                    "element_type": chunk.get("element_type") or chunk.get("content_type", "TEXT"),
                     "ocr_engine": chunk.get("ocr_engine"),
                     "ocr_confidence": chunk.get("ocr_confidence"),
                     "text": chunk["text"],

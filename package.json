@@ -15,7 +15,7 @@
     "build:packages": "npm run build --workspace=packages/shared-types && npm run build --workspace=packages/database-abstractions && npm run build --workspace=packages/auth-sdk && npm run build --workspace=packages/widget-sdk",
     "test:packages": "npm test --workspace=packages/database-abstractions",
     "test:api": "npm test --workspace=apps/ai-api",
-    "lint": "echo \"Linting configured per workspace\""
+    "lint": "npm run build:packages && npx tsc --noEmit -p apps/ai-api/tsconfig.json"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",

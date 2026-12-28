@@ -1,5 +1,5 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
-import { ResolvedPrincipal } from '@enterprise-ai/shared-types';
+import { DocumentClassification, DocumentStatus, ResolvedPrincipal } from '@enterprise-ai/shared-types';
 import { v4 as uuid } from 'uuid';
 import { PlatformStateService } from '../../common/platform-state.service';
 import { AiGatewayService } from '../ai-platform/ai-gateway.service';
@@ -256,8 +256,37 @@ export class AgentRuntimeService {
       });
     } else {
       const tRet = Date.now();
+      const isSuper = principal.roles.includes('SUPER_ADMIN');
+      const isAdmin = isSuper || principal.roles.includes('ADMIN');
+      const allowedClassifications = principal.isAnonymous
+        ? [DocumentClassification.PUBLIC]
+        : isAdmin
+          ? [
+              DocumentClassification.PUBLIC,
+              DocumentClassification.INTERNAL,
+              DocumentClassification.RESTRICTED,
+              DocumentClassification.CONFIDENTIAL,
+            ]
+          : [DocumentClassification.PUBLIC, DocumentClassification.INTERNAL];
+
       const orgDocs = Array.from(this.state.documents.values())
-        .filter((d) => !principal.isAnonymous || d.isPublic)
+        .filter((d) => isSuper || d.organizationId === principal.organizationId)
+        .filter((d) => {
+          if (principal.isAnonymous) {
+            return (
+              d.isPublic &&
+              d.status === DocumentStatus.PUBLISHED &&
+              d.classification === DocumentClassification.PUBLIC
+            );
+          }
+          if (!allowedClassifications.includes(d.classification)) return false;
+          return (
+            isAdmin ||
+            d.applicationCode === 'GLOBAL' ||
+            principal.allowedApplications.includes('*') ||
+            principal.allowedApplications.includes(d.applicationCode)
+          );
+        })
         .filter((d) => d.title.toLowerCase().includes(q.toLowerCase()))
         .slice(0, 5)
         .map((d) => ({ id: d.id, title: d.title, classification: d.classification }));
@@ -275,7 +304,9 @@ export class AgentRuntimeService {
     const tEval = Date.now();
     let modelMode: 'LLM' | 'DETERMINISTIC_FALLBACK' = 'DETERMINISTIC_FALLBACK';
     let modelErrorState: string | undefined;
+    let modelErrorMessage: string | undefined;
     let finalOutput: string | undefined;
+    let outcome: 'COMPLETED' | 'FAILED' | 'TIMED_OUT' = 'COMPLETED';
     if (this.gateway) {
       const llmResp = await this.gateway.invokeModel(
         'AGENT',
@@ -291,13 +322,16 @@ export class AgentRuntimeService {
         modelMode = 'LLM';
       } else {
         modelErrorState = llmResp.errorState;
+        modelErrorMessage = llmResp.errorMessage;
+        if (llmResp.errorState === 'TIMEOUT') outcome = 'TIMED_OUT';
+        else if (llmResp.errorState === 'FAILED' || llmResp.errorState === 'OVERLOADED') outcome = 'FAILED';
       }
     }
 
     steps.push({
       agentId: 'agent-evaluation',
       category: 'EVALUATION',
-      status: 'COMPLETED',
+      status: outcome === 'COMPLETED' ? 'COMPLETED' : 'FAILED',
       durationMs: Date.now() - tEval,
       summary:
         modelMode === 'LLM'
@@ -315,7 +349,9 @@ export class AgentRuntimeService {
       intent: classified.intent,
       confidence: classified.confidence,
       steps,
-      outcome: 'COMPLETED',
+      outcome,
+      modelErrorState,
+      modelErrorMessage,
       timestamp: new Date().toISOString(),
     };
     this.executions.unshift(record);

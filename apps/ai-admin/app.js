@@ -541,6 +541,13 @@ function renderBody() {
     const appsPg = paginateGrid(state.apps, 'apps', null, (a) => `${a.code} ${a.name} ${a.baseUrl}`);
     const menusPg = paginateGrid(state.menus, 'menus', null, (m) => `${m.applicationCode} ${m.title} ${m.route}`);
     return `
+      <div class="card" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;background:linear-gradient(135deg,#eff6ff,#f8fafc);border-color:#bfdbfe;">
+        <div>
+          <strong>همگام‌سازی خودکار با پایگاه‌داده (SSO / OAuth)</strong>
+          <div style="font-size:12px;color:var(--muted);">می‌توانید سامانه‌ها و منوها را مستقیم از جداول دیتابیس ایمپورت و سپس در همین صفحه ویرایش یا حذف کنید.</div>
+        </div>
+        <button class="btn" onclick="switchTab('sso')">🔗 اتصال به دیتابیس و ایمپورت خودکار</button>
+      </div>
       <div class="card">
         <h3>${ea ? `ویرایش سامانه (${ea.code})` : 'ثبت سامانه‌های سازمانی'}</h3>
         <div class="grid">
