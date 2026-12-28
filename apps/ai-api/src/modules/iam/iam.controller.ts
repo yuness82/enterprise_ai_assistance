@@ -9,10 +9,11 @@ import {
   Patch,
   Post,
   Put,
+  Req,
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { PrincipalType, SystemRole } from '@enterprise-ai/shared-types';
+import { PrincipalType, ResolvedPrincipal, SystemRole } from '@enterprise-ai/shared-types';
 import { v4 as uuid } from 'uuid';
 import { CryptoService } from '../../common/crypto.service';
 import { PlatformStateService } from '../../common/platform-state.service';
@@ -30,8 +31,11 @@ export class IamController {
 
   @RequirePermissions('admin:iam')
   @Get('users')
-  listUsers() {
-    return Array.from(this.state.users.values()).map(({ passwordHash, ...rest }) => rest);
+  listUsers(@Req() req: { principal: ResolvedPrincipal }) {
+    const isSuper = req.principal.roles.includes(SystemRole.SUPER_ADMIN);
+    return Array.from(this.state.users.values())
+      .filter((u) => isSuper || u.organizationId === req.principal.organizationId)
+      .map(({ passwordHash, ...rest }) => rest);
   }
 
   @RequirePermissions('admin:iam')
@@ -43,9 +47,11 @@ export class IamController {
       password: string;
       fullName: string;
       email?: string;
+      organizationId?: string;
       roles?: string[];
       allowedApplications?: string[];
     },
+    @Req() req: { principal: ResolvedPrincipal },
   ) {
     if (!body.username || !body.password || body.password.length < 8) {
       throw new BadRequestException('نام کاربری و رمز عبور حداقل ۸ کاراکتری الزامی است');
@@ -57,10 +63,14 @@ export class IamController {
       throw new BadRequestException('کاربر با این نام کاربری وجود دارد');
     }
 
+    const isSuper = req.principal.roles.includes(SystemRole.SUPER_ADMIN);
+    const orgId = isSuper && body.organizationId ? body.organizationId : req.principal.organizationId;
+
     const id = uuid();
     const passwordHash = await this.crypto.hashPassword(body.password);
     const user = {
       id,
+      organizationId: orgId,
       username: body.username.trim(),
       email: body.email,
       fullName: body.fullName,

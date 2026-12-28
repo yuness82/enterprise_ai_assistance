@@ -22,6 +22,20 @@ import { DocumentStorageAdminService } from './modules/security-storage-backup/d
 import { StorageController } from './modules/security-storage-backup/storage.controller';
 import { BackupManagementService } from './modules/security-storage-backup/backup-management.service';
 import { BackupController } from './modules/security-storage-backup/backup.controller';
+import { OrganizationsController } from './modules/organizations/organizations.controller';
+import { ResourceManagementService } from './modules/ai-platform/resource-management.service';
+import { AiGatewayService } from './modules/ai-platform/ai-gateway.service';
+import { AiPlatformController } from './modules/ai-platform/ai-platform.controller';
+import { KnowledgeGraphService } from './modules/knowledge-graph/knowledge-graph.service';
+import { KnowledgeGraphController } from './modules/knowledge-graph/knowledge-graph.controller';
+import { ToolRegistryService } from './modules/agents-workflows/tool-registry.service';
+import { AgentRuntimeService } from './modules/agents-workflows/agent-runtime.service';
+import { WorkflowEngineService } from './modules/agents-workflows/workflow-engine.service';
+import { AgentsWorkflowsController } from './modules/agents-workflows/agents-workflows.controller';
+import { AiGuardrailsService } from './modules/governance-eval-obs/guardrails.service';
+import { GovernanceEvalObsService } from './modules/governance-eval-obs/governance-eval-obs.service';
+import { GovernanceEvalObsController } from './modules/governance-eval-obs/governance-eval-obs.controller';
+import { OnboardingController } from './modules/onboarding/onboarding.controller';
 
 @Controller('api/v1/health')
 class HealthController {
@@ -46,6 +60,12 @@ class HealthController {
     MongoDBSecurityController,
     StorageController,
     BackupController,
+    OrganizationsController,
+    AiPlatformController,
+    KnowledgeGraphController,
+    AgentsWorkflowsController,
+    GovernanceEvalObsController,
+    OnboardingController,
     AdminController,
   ],
   providers: [
@@ -60,6 +80,14 @@ class HealthController {
     MongoDBSecurityService,
     DocumentStorageAdminService,
     BackupManagementService,
+    ResourceManagementService,
+    AiGatewayService,
+    KnowledgeGraphService,
+    ToolRegistryService,
+    AgentRuntimeService,
+    WorkflowEngineService,
+    AiGuardrailsService,
+    GovernanceEvalObsService,
   ],
 })
 export class AppModule {}

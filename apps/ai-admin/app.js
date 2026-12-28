@@ -60,6 +60,18 @@ let state = {
   backupDests: [],
   backupsList: [],
   backupSchedules: [],
+  orgsList: [],
+  ramTelemetry: null,
+  modelsList: [],
+  kgGraph: { nodes: [], edges: [] },
+  agentsList: [],
+  toolsList: [],
+  workflowsList: [],
+  govItems: [],
+  obsMetrics: null,
+  tourActive: false,
+  tourStep: 0,
+  tourDef: null,
 };
 
 async function api(path, opts = {}) {
@@ -127,6 +139,23 @@ async function loadTabData(tab) {
       state.backupDests = await api('/backups/destinations');
       state.backupsList = await api('/backups');
       state.backupSchedules = await api('/backups/schedules');
+    }
+    if (tab === 'orgs') {
+      state.orgsList = await api('/organizations');
+    }
+    if (tab === 'resources') {
+      state.ramTelemetry = await api('/ai-platform/resources/telemetry');
+      state.modelsList = await api('/ai-platform/models');
+    }
+    if (tab === 'agents-kg') {
+      state.kgGraph = await api('/knowledge-graph');
+      state.agentsList = await api('/agents');
+      state.toolsList = await api('/tools');
+      state.workflowsList = await api('/workflows');
+    }
+    if (tab === 'governance') {
+      state.govItems = await api('/governance/items');
+      state.obsMetrics = await api('/observability/metrics');
     }
     if (tab === 'audit') state.auditLogs = await api('/admin/audit-logs');
   } catch (e) {
@@ -509,6 +538,83 @@ function renderBody() {
         </tr>`).join('')}</tbody></table>
       </div>`;
   }
+  if (state.tab === 'orgs') {
+    return `
+      <div class="card">
+        <h3>مدیریت سازمان‌ها و ایزوله‌سازی مستاجرین (Multi-Tenant)</h3>
+        <div class="grid">
+          <div><label>کد سازمان</label><input id="org-code" placeholder="BANK_CENTRAL" /></div>
+          <div><label>نام سازمان</label><input id="org-name" placeholder="بانک مرکزی" /></div>
+        </div>
+        <button class="btn" onclick="createOrg()">ثبت سازمان جدید</button>
+        <table><thead><tr><th>شناسه</th><th>کد</th><th>نام</th><th>حالت هویتی</th><th>وضعیت</th></tr></thead>
+        <tbody>${state.orgsList.map((o) => `<tr><td>${o.id}</td><td>${o.code}</td><td>${o.name}</td><td>${o.authMode}</td><td><span class="badge ${o.isActive?'badge-ok':'badge-err'}">${o.isActive?'فعال':'غیرفعال'}</span></td></tr>`).join('')}</tbody></table>
+      </div>`;
+  }
+  if (state.tab === 'resources') {
+    const rt = state.ramTelemetry || { policy: {}, warnings: [] };
+    const p = rt.policy || {};
+    return `
+      <div class="card">
+        <h3>مدیریت رم قابل پیکربندی و منابع سخت‌افزاری</h3>
+        <div class="grid">
+          <div class="stat"><span>رم کل سرور</span><b>${rt.hostTotalRamGb ?? '-'} GB</b></div>
+          <div class="stat"><span>رم آزاد فعلی</span><b>${rt.hostAvailableRamGb ?? '-'} GB</b></div>
+          <div class="stat"><span>هسته‌های CPU</span><b>${rt.cpuCores ?? '-'}</b></div>
+          <div class="stat"><span>پروفایل فعال</span><b>${p.profileName || '-'}</b></div>
+        </div>
+        ${(rt.warnings || []).map((w) => `<div class="warn-box">${w}</div>`).join('')}
+        <div style="margin:10px 0;">
+          <button class="btn secondary" onclick="applyRamProfile('LOW_RESOURCE')">پروفایل کم‌مصرف</button>
+          <button class="btn secondary" onclick="applyRamProfile('BALANCED')">پروفایل متعادل</button>
+          <button class="btn secondary" onclick="applyRamProfile('HIGH_THROUGHPUT')">پروفایل پرظرفیت</button>
+        </div>
+        <div class="grid">
+          <div><label>حداقل رم الزامی (GB)</label><input id="ram-minreq" type="number" value="${p.minimum_required_ram_gb ?? 64}" /></div>
+          <div><label>حداقل رم آزاد (GB)</label><input id="ram-minavail" type="number" value="${p.minimum_available_ram_gb ?? 16}" /></div>
+          <div><label>رزرو سیستم‌عامل (GB)</label><input id="ram-res" type="number" value="${p.reserved_system_ram_gb ?? 12}" /></div>
+          <div><label>سقف رم هر مدل (GB)</label><input id="ram-maxmdl" type="number" value="${p.maximum_model_ram_gb ?? 36}" /></div>
+          <div><label>حداکثر استنتاج هم‌زمان</label><input id="ram-conc" type="number" value="${p.maximum_concurrent_inference ?? 4}" /></div>
+        </div>
+        <button class="btn" onclick="saveRamPolicy()">ذخیره سیاست رم</button>
+      </div>
+      <div class="card">
+        <h4>مدل‌های AI و بارگذاری بدون توقف (Hot Reload)</h4>
+        <table><thead><tr><th>نام مدل</th><th>ارائه‌دهنده</th><th>نقش</th><th>رم تخمینی</th><th>وضعیت</th><th>عملیات</th></tr></thead>
+        <tbody>${state.modelsList.map((m) => `<tr><td>${m.name}</td><td>${m.provider}</td><td>${m.role}</td><td>${m.estimatedRamGb} GB</td><td>${m.healthState}</td><td><button class="btn sm" onclick="hotReloadModel('${m.id}')">فعال‌سازی (Hot Reload)</button></td></tr>`).join('')}</tbody></table>
+      </div>`;
+  }
+  if (state.tab === 'agents-kg') {
+    return `
+      <div class="card">
+        <h3>عامل‌های هوشمند، ابزارها (Tool/MCP) و گراف دانش</h3>
+        <div class="grid">
+          <div class="stat"><span>تعداد عامل‌ها</span><b>${state.agentsList.length}</b></div>
+          <div class="stat"><span>ابزارهای ثبت‌شده</span><b>${state.toolsList.length}</b></div>
+          <div class="stat"><span>گره‌های گراف دانش</span><b>${state.kgGraph.nodes.length}</b></div>
+          <div class="stat"><span>فرآیندهای گردش‌کار</span><b>${state.workflowsList.length}</b></div>
+        </div>
+        <h4>عامل‌های ثبت‌شده</h4>
+        <table><thead><tr><th>نام</th><th>دسته</th><th>مدل</th><th>وضعیت</th></tr></thead>
+        <tbody>${state.agentsList.map((a) => `<tr><td>${a.name}</td><td>${a.category}</td><td>${a.assignedModelId}</td><td>${a.enabled?'فعال':'غیرفعال'}</td></tr>`).join('')}</tbody></table>
+        <h4 style="margin-top:16px;">ابزارها و اتصال‌دهنده‌های MCP</h4>
+        <table><thead><tr><th>نام ابزار</th><th>نوع اتصال</th><th>سطح دسترسی</th><th>نیازمند تایید</th></tr></thead>
+        <tbody>${state.toolsList.map((t) => `<tr><td>${t.name}</td><td>${t.transport}</td><td>${t.accessType}</td><td>${t.requiresApproval?'بله':'خیر'}</td></tr>`).join('')}</tbody></table>
+      </div>`;
+  }
+  if (state.tab === 'governance') {
+    const om = state.obsMetrics || {};
+    return `
+      <div class="card">
+        <h3>حاکمیت هوش مصنوعی، ارزیابی و رصد (Observability)</h3>
+        <div class="grid">
+          <div class="stat"><span>کل ردگیری‌ها (Traces)</span><b>${om.totalTraces ?? 0}</b></div>
+          <div class="stat"><span>میانگین تاخیر</span><b>${om.avgLatencyMs ?? 0} ms</b></div>
+          <div class="stat"><span>تلاش‌های مسدودشده</span><b>${om.blockedCount ?? 0}</b></div>
+          <div class="stat"><span>دارایی‌های حاکمیتی</span><b>${state.govItems.length}</b></div>
+        </div>
+      </div>`;
+  }
   if (state.tab === 'audit') {
     return `
       <div class="card">
@@ -532,12 +638,16 @@ function render() {
   }
   const tabs = [
     ['dashboard', '📊 نمای کلی'],
+    ['orgs', '🏢 سازمان‌ها (Multi-Tenant)'],
     ['iam', '👥 کاربران و نقش‌ها'],
     ['sso', '🔐 تنظیمات SSO'],
     ['registry', '🧩 سامانه‌ها و منوها'],
     ['public', '🌐 دسترسی عمومی (مهمان)'],
     ['documents', '📄 مدیریت اسناد'],
     ['conversations', '💬 مدیریت مکالمات و چت'],
+    ['resources', '⚡ مدیریت رم و AI Gateway'],
+    ['agents-kg', '🤖 عامل‌ها، ابزارها و گراف دانش'],
+    ['governance', '⚖️ حاکمیت، ارزیابی و رصد'],
     ['mongo-security', '🛡️ امنیت و شبکه MongoDB'],
     ['doc-storage', '💾 فضای ذخیره‌سازی اسناد'],
     ['backup-restore', '🗄️ پشتیبان‌گیری و بازیابی'],
@@ -563,10 +673,19 @@ function render() {
           <div class="topbar-title">${activeTab ? activeTab[1] : 'داشبورد'}</div>
           <div class="topbar-meta">
             <span class="badge badge-ok">آفلاین و ایمن</span>
+            <button class="btn secondary sm" onclick="startAdminTour()">؟ راهنمای تعاملی</button>
             <button class="btn secondary sm" onclick="loadTabData('${state.tab}')">بروزرسانی</button>
           </div>
         </header>
         <main>
+          ${state.tourActive && state.tourDef ? `
+            <div class="card" style="border:2px solid #2563eb;background:#eff6ff;">
+              <h4>راهنمای تعاملی: ${state.tourDef.steps[state.tourStep].title}</h4>
+              <p style="margin:6px 0;">${state.tourDef.steps[state.tourStep].body}</p>
+              <button class="btn sm" onclick="nextAdminTour()">${state.tourStep < state.tourDef.steps.length - 1 ? 'مرحله بعدی' : 'اتمام راهنما'}</button>
+              <button class="btn secondary sm" onclick="closeAdminTour()">بستن</button>
+            </div>
+          ` : ''}
           ${state.statusMsg ? `<div class="alert ok">${state.statusMsg}</div>` : ''}
           ${state.errorMsg ? `<div class="alert err">${state.errorMsg}</div>` : ''}
           ${renderBody()}
@@ -843,6 +962,58 @@ window.restoreBak = async (id) => {
 window.rotateBackupKey = async () => {
   const r = await api('/backups/rotate-key', { method: 'POST' });
   state.statusMsg = `کلید رمزنگاری به نسخه v${r.activeKeyVersion} چرخش یافت.`; await loadTabData('backup-restore');
+};
+
+window.createOrg = async () => {
+  await api('/organizations', { method: 'POST', body: JSON.stringify({ code: document.getElementById('org-code').value, name: document.getElementById('org-name').value }) });
+  state.statusMsg = 'سازمان جدید ایجاد شد.'; await loadTabData('orgs');
+};
+window.applyRamProfile = async (name) => {
+  await api(`/ai-platform/resources/profile/${name}`, { method: 'POST' });
+  state.statusMsg = `پروفایل ${name} اعمال شد.`; await loadTabData('resources');
+};
+window.saveRamPolicy = async () => {
+  const r = await api('/ai-platform/resources/policy', {
+    method: 'PUT',
+    body: JSON.stringify({
+      minimum_required_ram_gb: Number(document.getElementById('ram-minreq').value),
+      minimum_available_ram_gb: Number(document.getElementById('ram-minavail').value),
+      reserved_system_ram_gb: Number(document.getElementById('ram-res').value),
+      maximum_model_ram_gb: Number(document.getElementById('ram-maxmdl').value),
+      maximum_concurrent_inference: Number(document.getElementById('ram-conc').value),
+    }),
+  });
+  state.statusMsg = r.safetyWarnings?.length ? r.safetyWarnings.join(' | ') : 'سیاست رم ذخیره شد.';
+  await loadTabData('resources');
+};
+window.hotReloadModel = async (id) => {
+  try {
+    await api(`/ai-platform/models/${id}/hot-reload`, { method: 'POST', body: JSON.stringify({}) });
+    state.statusMsg = 'مدل با موفقیت فعال (Hot Reload) شد.'; await loadTabData('resources');
+  } catch (e) { state.errorMsg = e.message; render(); }
+};
+window.startAdminTour = async () => {
+  state.tourDef = await api('/onboarding/tours/admin-console');
+  state.tourStep = 0;
+  state.tourActive = true;
+  await api('/onboarding/state/admin-console', { method: 'POST', body: JSON.stringify({ status: 'IN_PROGRESS', currentStep: 0 }) });
+  render();
+};
+window.nextAdminTour = async () => {
+  if (state.tourStep < state.tourDef.steps.length - 1) {
+    state.tourStep += 1;
+    await api('/onboarding/state/admin-console', { method: 'POST', body: JSON.stringify({ status: 'IN_PROGRESS', currentStep: state.tourStep }) });
+    render();
+  } else {
+    state.tourActive = false;
+    await api('/onboarding/state/admin-console', { method: 'POST', body: JSON.stringify({ status: 'COMPLETED', currentStep: state.tourStep }) });
+    render();
+  }
+};
+window.closeAdminTour = async () => {
+  state.tourActive = false;
+  await api('/onboarding/state/admin-console', { method: 'POST', body: JSON.stringify({ status: 'DISMISSED', currentStep: state.tourStep }) });
+  render();
 };
 
 init();

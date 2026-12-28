@@ -16,6 +16,7 @@ import { PlatformStateService } from '../../common/platform-state.service';
 interface JwtPayload {
   jti: string;
   sub: string;
+  organizationId: string;
   username: string;
   principalType: PrincipalType;
   roles: string[];
@@ -97,6 +98,7 @@ export class AuthService {
 
     const tokens = this.issueTokenPair({
       sub: user.id,
+      organizationId: user.organizationId ?? 'default-org',
       username: user.username,
       principalType: PrincipalType.LOCAL_AUTHENTICATED,
       roles: user.roles,
@@ -136,6 +138,7 @@ export class AuthService {
       }
       return this.issueTokenPair({
         sub: user.id,
+        organizationId: user.organizationId ?? 'default-org',
         username: user.username,
         principalType: PrincipalType.LOCAL_AUTHENTICATED,
         roles: user.roles,
@@ -189,6 +192,7 @@ export class AuthService {
     const roles = Array.isArray(claims.roles) ? claims.roles.map(String) : [SystemRole.USER];
     const tokenPair = this.issueTokenPair({
       sub: subject,
+      organizationId: String(claims.organizationId ?? 'default-org'),
       username: String(claims.username ?? subject),
       principalType: PrincipalType.SSO_AUTHENTICATED,
       roles,
@@ -228,6 +232,7 @@ export class AuthService {
       {
         jti: uuid(),
         sub: sessionId,
+        organizationId: app.organizationId ?? 'default-org',
         username: 'PUBLIC_GUEST',
         principalType: PrincipalType.ANONYMOUS_PUBLIC,
         roles: [SystemRole.PUBLIC],
@@ -265,6 +270,7 @@ export class AuthService {
       return {
         principalId: 'SYSTEM_SERVICE',
         principalType: PrincipalType.SYSTEM_SERVICE,
+        organizationId: 'default-org',
         username: 'system',
         roles: [SystemRole.SUPER_ADMIN],
         permissions: Array.from(this.state.permissions),
@@ -305,6 +311,7 @@ export class AuthService {
       return {
         principalId: sess.sessionId,
         principalType: PrincipalType.ANONYMOUS_PUBLIC,
+        organizationId: decoded.organizationId ?? 'default-org',
         username: 'PUBLIC_GUEST',
         roles: [SystemRole.PUBLIC],
         permissions: this.resolvePermissionsForRoles([SystemRole.PUBLIC]),
@@ -317,6 +324,7 @@ export class AuthService {
     return {
       principalId: decoded.sub,
       principalType: decoded.principalType,
+      organizationId: decoded.organizationId ?? 'default-org',
       username: decoded.username,
       roles: decoded.roles,
       permissions: this.resolvePermissionsForRoles(decoded.roles),

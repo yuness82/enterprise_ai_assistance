@@ -4,6 +4,7 @@ import {
   DocumentClassification,
   DocumentStatus,
   IdentityMode,
+  OrganizationProfile,
   PrincipalType,
   SsoStrategy,
   SystemRole,
@@ -16,6 +17,7 @@ import {
 
 export interface UserRecord {
   id: string;
+  organizationId: string;
   username: string;
   email?: string;
   fullName: string;
@@ -39,6 +41,7 @@ export interface RoleRecord {
 
 export interface ApplicationRecord {
   id: string;
+  organizationId: string;
   code: string;
   name: string;
   description: string;
@@ -51,6 +54,7 @@ export interface ApplicationRecord {
 
 export interface MenuRecord {
   id: string;
+  organizationId: string;
   applicationCode: string;
   code: string;
   title: string;
@@ -66,6 +70,7 @@ export interface MenuRecord {
 
 export interface DocumentRecord {
   id: string;
+  organizationId: string;
   collectionCode: string;
   title: string;
   docNumber?: string;
@@ -155,6 +160,7 @@ export class PlatformStateService {
   public ssoDbConfig: (DatabaseConnectionConfig & { passwordEncrypted?: string }) | null = null;
   public syncHistory: Array<{ id: string; source: string; status: string; records: number; syncedAt: string }> = [];
 
+  public organizations = new Map<string, OrganizationProfile>();
   public users = new Map<string, UserRecord>();
   public roles = new Map<string, RoleRecord>();
   public permissions = new Set<string>([
@@ -185,6 +191,15 @@ export class PlatformStateService {
     'backup.delete',
     'backup.restore',
     'audit.view',
+    'org.view',
+    'org.manage',
+    'ai.gateway.manage',
+    'ai.resources.manage',
+    'ai.agents.manage',
+    'ai.tools.manage',
+    'ai.workflows.manage',
+    'ai.workflows.approve',
+    'ai.governance.manage',
   ]);
   public applications = new Map<string, ApplicationRecord>();
   public menus = new Map<string, MenuRecord>();
@@ -196,6 +211,23 @@ export class PlatformStateService {
   public auditLogs: AuditLogRecord[] = [];
 
   constructor() {
+    this.organizations.set('default-org', {
+      id: 'default-org',
+      code: 'DEFAULT',
+      name: 'سازمان پیش‌فرض',
+      language: 'fa-IR',
+      timezone: 'Asia/Tehran',
+      authMode: IdentityMode.STANDALONE,
+      isActive: true,
+      aiProfile: {
+        defaultLlmModelId: 'qwen2.5-14b-instruct-q4_k_m.gguf',
+        embeddingModelId: 'bge-m3',
+        rerankerModelId: 'bge-reranker-v2-m3',
+        maxTokensPerDay: 500000,
+        maxRequestsPerMin: 60,
+      },
+      createdAt: new Date().toISOString(),
+    });
     this.seedSystemRoles();
   }
 

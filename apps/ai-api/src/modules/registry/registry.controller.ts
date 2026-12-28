@@ -25,7 +25,10 @@ export class RegistryController {
 
   @Get('applications')
   listApplications(@Req() req: { principal: ResolvedPrincipal }) {
-    const apps = Array.from(this.state.applications.values());
+    const isSuper = req.principal.roles.includes('SUPER_ADMIN');
+    const apps = Array.from(this.state.applications.values()).filter(
+      (a) => isSuper || a.organizationId === req.principal.organizationId,
+    );
     if (req.principal.principalType === PrincipalType.ANONYMOUS_PUBLIC) {
       return apps.filter((a) => a.isActive && a.publicAccessEnabled);
     }
@@ -41,11 +44,15 @@ export class RegistryController {
       name: string;
       description?: string;
       baseUrl: string;
+      organizationId?: string;
       publicAccessEnabled?: boolean;
     },
+    @Req() req: { principal: ResolvedPrincipal },
   ) {
+    const isSuper = req.principal.roles.includes('SUPER_ADMIN');
     const app = {
       id: uuid(),
+      organizationId: isSuper && body.organizationId ? body.organizationId : req.principal.organizationId,
       code: body.code.toUpperCase(),
       name: body.name,
       description: body.description ?? '',
@@ -100,10 +107,14 @@ export class RegistryController {
       sortOrder?: number;
       isPublic?: boolean;
       requiredPermission?: string;
+      organizationId?: string;
     },
+    @Req() req: { principal: ResolvedPrincipal },
   ) {
+    const isSuper = req.principal.roles.includes('SUPER_ADMIN');
     const menu = {
       id: uuid(),
+      organizationId: isSuper && body.organizationId ? body.organizationId : req.principal.organizationId,
       applicationCode: body.applicationCode.toUpperCase(),
       code: body.code,
       title: body.title,

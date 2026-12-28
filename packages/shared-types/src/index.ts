@@ -51,6 +51,7 @@ export enum DocumentStatus {
 export interface ResolvedPrincipal {
   principalId: string;
   principalType: PrincipalType;
+  organizationId: string;
   username: string;
   displayName?: string;
   roles: string[];
@@ -61,6 +62,7 @@ export interface ResolvedPrincipal {
 }
 
 export interface WidgetContextHint {
+  organizationId?: string;
   applicationCode: string;
   currentRoute?: string;
   currentMenuCode?: string;
@@ -128,6 +130,7 @@ export interface ConversationMessageRecord {
 
 export interface ConversationDocumentRecord {
   conversationId: string;
+  organizationId: string;
   principalType: PrincipalType;
   userId?: string;
   username?: string;
@@ -152,4 +155,38 @@ export interface RetentionPolicyConfig {
   cleanupIntervalMinutes: number;
   backupRetentionDays: number;
 }
+
+export interface OrganizationProfile {
+  id: string;
+  code: string;
+  name: string;
+  language: string;
+  timezone: string;
+  authMode: IdentityMode;
+  isActive: boolean;
+  aiProfile: {
+    defaultLlmModelId: string;
+    embeddingModelId: string;
+    rerankerModelId?: string;
+    maxTokensPerDay: number;
+    maxRequestsPerMin: number;
+  };
+  createdAt: string;
+}
+
+export interface RamResourcePolicy {
+  profileName: 'LOW_RESOURCE' | 'BALANCED' | 'HIGH_THROUGHPUT' | 'CUSTOM';
+  minimum_required_ram_gb: number;
+  minimum_host_ram_gb: number;
+  minimum_available_ram_gb: number;
+  reserved_system_ram_gb: number;
+  model_load_min_available_ram_gb: number;
+  ram_warning_threshold_percent: number;
+  ram_critical_threshold_percent: number;
+  maximum_model_ram_gb: number;
+  maximum_concurrent_inference: number;
+  maximum_queue_size: number;
+  model_unload_idle_timeout: number;
+}
+
 

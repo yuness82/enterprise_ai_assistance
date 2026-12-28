@@ -23,6 +23,9 @@ import { IdentityGuard } from '../auth/identity.guard';
 import { AuthorizationService } from '../iam/authorization.service';
 import { RegistryController } from '../registry/registry.controller';
 import { ConversationStorageService } from '../conversations/conversation-storage.service';
+import { AiGatewayService } from '../ai-platform/ai-gateway.service';
+import { AiGuardrailsService } from '../governance-eval-obs/guardrails.service';
+import { GovernanceEvalObsService } from '../governance-eval-obs/governance-eval-obs.service';
 
 @ApiTags('Chat & Enterprise RAG')
 @ApiBearerAuth()
@@ -36,6 +39,9 @@ export class ChatController {
     private readonly authz: AuthorizationService,
     private readonly registry: RegistryController,
     private readonly conversationStorage: ConversationStorageService,
+    private readonly gateway: AiGatewayService,
+    private readonly guardrails: AiGuardrailsService,
+    private readonly obs: GovernanceEvalObsService,
   ) {}
 
   @Post('message')
@@ -49,10 +55,12 @@ export class ChatController {
     },
   ): Promise<ChatResponsePayload> {
     const start = Date.now();
+    const safeMessage = this.guardrails.assertSafeInput(body.message, req.principal.principalId);
     const appCode = (body.context?.applicationCode ?? 'GLOBAL').toUpperCase();
     if (appCode !== 'GLOBAL' && !this.authz.canAccessApplication(req.principal, appCode)) {
       throw new ForbiddenException(`دسترسی به دستیار سامانه ${appCode} مجاز نیست`);
     }
+    const route = this.gateway.routeRequest('CHAT', req.principal);
 
     if (body.conversationId) {
       const existing = await this.conversationStorage.getById(body.conversationId);
@@ -105,16 +113,25 @@ export class ChatController {
     }
 
     const durationMs = Date.now() - start;
+    this.obs.recordTrace({
+      organizationId: req.principal.organizationId,
+      userId: req.principal.principalId,
+      applicationCode: appCode,
+      intent: 'CHAT_QA',
+      modelId: route.selectedModel.name,
+      latencyMs: durationMs,
+      outcome: 'SUCCESS',
+    });
     const appMeta = this.state.applications.get(appCode);
     const persisted = await this.conversationStorage.persistExchange({
       conversationId: body.conversationId,
       principal: req.principal,
       applicationCode: appCode,
       applicationName: appMeta?.name,
-      userMessage: body.message,
+      userMessage: safeMessage,
       assistantMessage: answer,
       responseDurationMs: durationMs,
-      modelId: this.state.modelConfig.activeLlmModel,
+      modelId: route.selectedModel.name,
       citations,
       navigationSuggestions: navSuggestions,
       contextMetadata: body.context ? { ...body.context } : undefined,
@@ -149,10 +166,12 @@ export class ChatController {
     },
   ) {
     const start = Date.now();
+    const safeMessage = this.guardrails.assertSafeInput(body.message, req.principal.principalId);
     const appCode = (body.context?.applicationCode ?? 'GLOBAL').toUpperCase();
     if (appCode !== 'GLOBAL' && !this.authz.canAccessApplication(req.principal, appCode)) {
       throw new ForbiddenException(`دسترسی به دستیار سامانه ${appCode} مجاز نیست`);
     }
+    const route = this.gateway.routeRequest('CHAT', req.principal);
 
     if (body.conversationId) {
       const existing = await this.conversationStorage.getById(body.conversationId);
@@ -221,16 +240,25 @@ export class ChatController {
     }
 
     const durationMs = Date.now() - start;
+    this.obs.recordTrace({
+      organizationId: req.principal.organizationId,
+      userId: req.principal.principalId,
+      applicationCode: appCode,
+      intent: 'CHAT_QA',
+      modelId: route.selectedModel.name,
+      latencyMs: durationMs,
+      outcome: 'SUCCESS',
+    });
     const appMeta = this.state.applications.get(appCode);
     const persisted = await this.conversationStorage.persistExchange({
       conversationId: body.conversationId,
       principal: req.principal,
       applicationCode: appCode,
       applicationName: appMeta?.name,
-      userMessage: body.message,
+      userMessage: safeMessage,
       assistantMessage: answer,
       responseDurationMs: durationMs,
-      modelId: this.state.modelConfig.activeLlmModel,
+      modelId: route.selectedModel.name,
       citations,
       navigationSuggestions: navSuggestions,
       contextMetadata: body.context ? { ...body.context } : undefined,

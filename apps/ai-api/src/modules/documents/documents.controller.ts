@@ -63,6 +63,7 @@ export class DocumentsController {
 
     const doc = {
       id,
+      organizationId: req.principal.organizationId,
       collectionCode: body.collectionCode ?? 'GENERAL',
       title: body.title,
       docNumber: body.docNumber,
@@ -91,7 +92,10 @@ export class DocumentsController {
 
   @Get()
   listDocuments(@Req() req: { principal: ResolvedPrincipal }) {
-    const docs = Array.from(this.state.documents.values());
+    const isSuper = req.principal.roles.includes('SUPER_ADMIN');
+    const docs = Array.from(this.state.documents.values()).filter(
+      (d) => isSuper || d.organizationId === req.principal.organizationId,
+    );
     if (req.principal.principalType === PrincipalType.ANONYMOUS_PUBLIC) {
       return docs.filter(
         (d) =>

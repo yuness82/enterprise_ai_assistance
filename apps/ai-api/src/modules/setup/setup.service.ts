@@ -207,6 +207,7 @@ export class SetupService {
     const id = uuid();
     this.state.users.set(id, {
       id,
+      organizationId: 'default-org',
       username: dto.username.trim(),
       email: dto.email,
       fullName: dto.fullName || 'مدیر ارشد سیستم',

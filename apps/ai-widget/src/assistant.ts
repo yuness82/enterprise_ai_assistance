@@ -7,6 +7,13 @@
 export class EnterpriseAiAssistantElement extends HTMLElement {
   private root: ShadowRoot;
   private isOpen = false;
+  private tourActive = false;
+  private tourStep = 0;
+  private tourSteps: Array<{ title: string; body: string }> = [
+    { title: '۱. دستیار هوشمند سازمانی', body: 'در این پنجره می‌توانید پرسش‌های خود را به زبان فارسی درباره فرآیندها، بخشنامه‌ها و منوهای سامانه بپرسید.' },
+    { title: '۲. پاسخ مستند و مسیرها', body: 'پاسخ‌ها همراه با منبع معتبر و دکمه هدایت مستقیم به منوی مورد نظر نمایش داده می‌شوند.' },
+    { title: '۳. تایپ زنده و سریع', body: 'پاسخ‌ها به صورت لحظه‌ای تایپ می‌شوند. برای شروع، سوال خود را در کادر پایین بنویسید.' },
+  ];
   private token: string | null = null;
   private conversationId: string | null = null;
   private messages: Array<{
@@ -181,8 +188,24 @@ export class EnterpriseAiAssistantElement extends HTMLElement {
       <div class="panel" role="dialog" aria-label="دستیار هوشمند">
         <div class="header">
           <span>دستیار هوشمند سازمانی</span>
-          <span class="badge">${this.appCode}</span>
+          <div style="display:flex;gap:6px;align-items:center;">
+            <button class="tour-btn" type="button" title="راهنمای تعاملی" style="background:#334155;color:#fff;border:none;border-radius:6px;padding:3px 8px;font-size:11px;cursor:pointer;">؟ راهنما</button>
+            <span class="badge">${this.appCode}</span>
+          </div>
         </div>
+        ${
+          this.tourActive
+            ? `<div style="background:#eff6ff;border-bottom:1px solid #bfdbfe;padding:10px 14px;font-size:12px;color:#1e3a8a;">
+                <b>${this.tourSteps[this.tourStep].title}</b>
+                <div style="margin:4px 0 8px;">${this.tourSteps[this.tourStep].body}</div>
+                <div style="display:flex;gap:6px;">
+                  ${this.tourStep > 0 ? '<button class="tour-prev" type="button" style="padding:3px 8px;border-radius:6px;border:1px solid #93c5fd;background:#fff;cursor:pointer;">قبلی</button>' : ''}
+                  ${this.tourStep < this.tourSteps.length - 1 ? '<button class="tour-next" type="button" style="padding:3px 8px;border-radius:6px;border:none;background:#1d4ed8;color:#fff;cursor:pointer;">بعدی</button>' : '<button class="tour-close" type="button" style="padding:3px 8px;border-radius:6px;border:none;background:#15803d;color:#fff;cursor:pointer;">پایان</button>'}
+                  <button class="tour-close" type="button" style="padding:3px 8px;border-radius:6px;border:none;background:#64748b;color:#fff;cursor:pointer;">بستن</button>
+                </div>
+              </div>`
+            : ''
+        }
         <div class="messages">
           ${this.messages.length === 0 ? '<div class="msg assistant">سلام! سوال خود را درباره فرآیندها، اسناد یا مسیرهای این سامانه بپرسید.</div>' : ''}
           ${this.messages
@@ -217,6 +240,25 @@ export class EnterpriseAiAssistantElement extends HTMLElement {
       this.isOpen = !this.isOpen;
       this.render();
     });
+    this.root.querySelector('.tour-btn')?.addEventListener('click', () => {
+      this.tourActive = !this.tourActive;
+      this.tourStep = 0;
+      this.render();
+    });
+    this.root.querySelector('.tour-next')?.addEventListener('click', () => {
+      this.tourStep = Math.min(this.tourSteps.length - 1, this.tourStep + 1);
+      this.render();
+    });
+    this.root.querySelector('.tour-prev')?.addEventListener('click', () => {
+      this.tourStep = Math.max(0, this.tourStep - 1);
+      this.render();
+    });
+    this.root.querySelectorAll('.tour-close').forEach((b) =>
+      b.addEventListener('click', () => {
+        this.tourActive = false;
+        this.render();
+      }),
+    );
 
     const form = this.root.querySelector('form');
     const input = this.root.querySelector('input');

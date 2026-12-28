@@ -550,6 +550,7 @@ export class BackupManagementService implements OnModuleInit, OnModuleDestroy {
     const systemActor: ResolvedPrincipal = {
       principalId: 'BACKUP_SCHEDULER',
       principalType: PrincipalType.SYSTEM_SERVICE,
+      organizationId: 'default-org',
       username: 'scheduler',
       roles: ['SUPER_ADMIN'],
       permissions: [],

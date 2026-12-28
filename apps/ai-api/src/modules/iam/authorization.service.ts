@@ -7,6 +7,7 @@ import {
 import { PlatformStateService } from '../../common/platform-state.service';
 
 export interface RetrievalScopeFilter {
+  organizationId: string;
   principalId: string;
   principalType: PrincipalType;
   allowedClassifications: DocumentClassification[];
@@ -22,6 +23,9 @@ export class AuthorizationService {
     const app = this.state.applications.get(applicationCode);
     if (!app || !app.isActive) return false;
 
+    if (app.organizationId && app.organizationId !== principal.organizationId && !principal.roles.includes('SUPER_ADMIN')) {
+      return false;
+    }
     if (principal.principalType === PrincipalType.ANONYMOUS_PUBLIC) {
       return this.state.publicPolicy.globalEnabled && app.publicAccessEnabled;
     }
@@ -51,6 +55,7 @@ export class AuthorizationService {
           : publicApps;
 
       return {
+        organizationId: principal.organizationId,
         principalId: principal.principalId,
         principalType: PrincipalType.ANONYMOUS_PUBLIC,
         allowedClassifications: [DocumentClassification.PUBLIC],
@@ -73,6 +78,7 @@ export class AuthorizationService {
     }
 
     return {
+      organizationId: principal.organizationId,
       principalId: principal.principalId,
       principalType: principal.principalType,
       allowedClassifications: classifications,

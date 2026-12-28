@@ -210,6 +210,7 @@ export class ConversationStorageService implements OnModuleInit, OnModuleDestroy
         } else {
           const doc: ConversationDocumentRecord = {
             conversationId: convId,
+            organizationId: params.principal.organizationId,
             principalType: params.principal.principalType,
             userId: params.principal.isAnonymous ? undefined : params.principal.principalId,
             username: params.principal.isAnonymous
@@ -240,6 +241,7 @@ export class ConversationStorageService implements OnModuleInit, OnModuleDestroy
         } else {
           this.memoryStore.set(convId, {
             conversationId: convId,
+            organizationId: params.principal.organizationId,
             principalType: params.principal.principalType,
             userId: params.principal.isAnonymous ? undefined : params.principal.principalId,
             username: params.principal.isAnonymous

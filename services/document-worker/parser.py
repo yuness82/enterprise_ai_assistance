@@ -42,8 +42,23 @@ def extract_text_from_file(file_path: str) -> List[Dict]:
         doc = fitz.open(file_path)
         for i, page in enumerate(doc):
             txt = normalize_persian_text(page.get_text("text"))
+            imgs = page.get_images(full=True)
             if txt:
-                blocks.append({"page": i + 1, "section": f"صفحه {i + 1}", "text": txt})
+                blocks.append({
+                    "page": i + 1,
+                    "section": f"صفحه {i + 1}",
+                    "content_type": "TEXT",
+                    "images_count": len(imgs),
+                    "text": txt,
+                })
+            if imgs:
+                blocks.append({
+                    "page": i + 1,
+                    "section": f"تصاویر صفحه {i + 1}",
+                    "content_type": "IMAGE",
+                    "images_count": len(imgs),
+                    "text": f"تصویر یا نمودار پیوست‌شده در صفحه {i + 1} (تعداد: {len(imgs)}) — نیازمند OCR/بینایی برای تحلیل محتوای بصری.",
+                })
     elif ext in (".docx", ".doc"):
         doc = DocxDocument(file_path)
         current_section = "مقدمه"
@@ -71,7 +86,14 @@ def extract_text_from_file(file_path: str) -> List[Dict]:
                 if vals:
                     rows.append(" | ".join(vals))
             if rows:
-                blocks.append({"page": 1, "section": f"برگه {sheet}", "text": normalize_persian_text("\n".join(rows))})
+                blocks.append({
+                    "page": 1,
+                    "section": f"برگه {sheet}",
+                    "sheet_name": sheet,
+                    "content_type": "TABLE",
+                    "table_rows_count": len(rows),
+                    "text": normalize_persian_text("\n".join(rows)),
+                })
     elif ext in (".pptx", ".ppt"):
         prs = Presentation(file_path)
         for idx, slide in enumerate(prs.slides):
