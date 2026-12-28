@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   NotFoundException,
   Param,
@@ -69,12 +70,27 @@ export class RegistryController {
   @Patch('applications/:code')
   updateApplication(
     @Param('code') code: string,
-    @Body() body: { name?: string; baseUrl?: string; isActive?: boolean; publicAccessEnabled?: boolean },
+    @Body() body: { name?: string; baseUrl?: string; description?: string; isActive?: boolean; publicAccessEnabled?: boolean },
   ) {
     const app = this.state.applications.get(code.toUpperCase());
     if (!app) throw new NotFoundException('Application not found');
     Object.assign(app, body);
     return app;
+  }
+
+  @RequirePermissions('admin:iam')
+  @Delete('applications/:code')
+  deleteApplication(@Param('code') code: string) {
+    const key = code.toUpperCase();
+    if (!this.state.applications.delete(key)) {
+      throw new NotFoundException('Application not found');
+    }
+    for (const [mKey, m] of this.state.menus.entries()) {
+      if (m.applicationCode === key) {
+        this.state.menus.delete(mKey);
+      }
+    }
+    return { deleted: true, code: key };
   }
 
   @Get('menus')
@@ -129,6 +145,52 @@ export class RegistryController {
     };
     this.state.menus.set(menu.id, menu);
     return menu;
+  }
+
+  @RequirePermissions('admin:iam')
+  @Patch('menus/:id')
+  updateMenu(
+    @Param('id') id: string,
+    @Body()
+    body: {
+      applicationCode?: string;
+      code?: string;
+      title?: string;
+      description?: string;
+      route?: string;
+      isPublic?: boolean;
+      isActive?: boolean;
+    },
+  ) {
+    for (const [key, menu] of this.state.menus.entries()) {
+      if (menu.id === id) {
+        if (body.applicationCode) menu.applicationCode = body.applicationCode.toUpperCase();
+        if (body.code !== undefined) menu.code = body.code;
+        if (body.title !== undefined) {
+          menu.title = body.title;
+          menu.keywordsFa = body.title.split(/[\s،,/]+/).map((w) => w.trim()).filter((w) => w.length >= 2);
+        }
+        if (body.description !== undefined) menu.description = body.description;
+        if (body.route !== undefined) menu.route = body.route;
+        if (body.isPublic !== undefined) menu.isPublic = Boolean(body.isPublic);
+        if (body.isActive !== undefined) menu.isActive = Boolean(body.isActive);
+        this.state.menus.set(key, menu);
+        return menu;
+      }
+    }
+    throw new NotFoundException('Menu not found');
+  }
+
+  @RequirePermissions('admin:iam')
+  @Delete('menus/:id')
+  deleteMenu(@Param('id') id: string) {
+    for (const [key, menu] of this.state.menus.entries()) {
+      if (menu.id === id) {
+        this.state.menus.delete(key);
+        return { deleted: true, id };
+      }
+    }
+    throw new NotFoundException('Menu not found');
   }
 
   @Post('navigation/resolve')

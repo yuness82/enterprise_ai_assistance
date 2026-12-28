@@ -298,6 +298,8 @@ let state = {
   faqItems: [],
   editingTopic: null,
   editingFaq: null,
+  editingApp: null,
+  editingMenu: null,
 };
 
 async function api(path, opts = {}) {
@@ -530,34 +532,38 @@ function renderBody() {
       </div>`;
   }
   if (state.tab === 'registry') {
+    const ea = state.editingApp;
+    const em = state.editingMenu;
     const appsPg = paginateGrid(state.apps, 'apps', null, (a) => `${a.code} ${a.name} ${a.baseUrl}`);
     const menusPg = paginateGrid(state.menus, 'menus', null, (m) => `${m.applicationCode} ${m.title} ${m.route}`);
     return `
       <div class="card">
-        <h3>ثبت سامانه‌های سازمانی</h3>
+        <h3>${ea ? `ویرایش سامانه (${ea.code})` : 'ثبت سامانه‌های سازمانی'}</h3>
         <div class="grid">
-          <div><label>کد سامانه (مثل LOAN)</label><input id="app-code" /></div>
-          <div><label>نام سامانه</label><input id="app-name" /></div>
-          <div><label>آدرس پایه (URL)</label><input id="app-url" value="https://loan.internal.local" /></div>
+          <div><label>کد سامانه (مثل LOAN)</label><input id="app-code" value="${escapeAttr(ea?.code || '')}" ${ea ? 'disabled' : ''} /></div>
+          <div><label>نام سامانه</label><input id="app-name" value="${escapeAttr(ea?.name || '')}" /></div>
+          <div><label>آدرس پایه (URL)</label><input id="app-url" value="${escapeAttr(ea?.baseUrl || 'https://loan.internal.local')}" /></div>
         </div>
-        <button class="btn" onclick="createApp()">ثبت سامانه</button>
+        <button class="btn" onclick="createApp()">${ea ? 'ذخیره تغییرات سامانه' : 'ثبت سامانه'}</button>
+        ${ea ? `<button class="btn secondary" onclick="cancelEditApp()">انصراف</button>` : ''}
         ${renderGridToolbar('apps', { searchPlaceholder: 'جستجوی کد یا نام سامانه...' })}
-        <div class="table-wrap"><table><thead><tr><th>ردیف</th><th>کد</th><th>نام</th><th>آدرس</th><th>دسترسی عمومی</th></tr></thead>
-        <tbody>${appsPg.rows.map((a, i) => `<tr><td><span class="row-num">${appsPg.start + i + 1}</span></td><td><code>${a.code}</code></td><td>${a.name}</td><td><code>${a.baseUrl}</code></td><td><span class="badge ${a.publicAccessEnabled ? 'badge-ok' : 'badge-warn'}">${a.publicAccessEnabled ? 'فعال' : 'غیرفعال'}</span></td></tr>`).join('') || '<tr><td colspan="5">موردی یافت نشد</td></tr>'}</tbody></table></div>
+        <div class="table-wrap"><table><thead><tr><th>ردیف</th><th>کد</th><th>نام</th><th>آدرس</th><th>دسترسی عمومی</th><th>عملیات</th></tr></thead>
+        <tbody>${appsPg.rows.map((a, i) => `<tr><td><span class="row-num">${appsPg.start + i + 1}</span></td><td><code>${a.code}</code></td><td>${escapeAttr(a.name)}</td><td><code>${escapeAttr(a.baseUrl)}</code></td><td><span class="badge ${a.publicAccessEnabled ? 'badge-ok' : 'badge-warn'}">${a.publicAccessEnabled ? 'فعال' : 'غیرفعال'}</span></td><td style="white-space:nowrap;"><button class="btn secondary sm" onclick="editApp('${escapeAttr(a.code)}')">ویرایش</button> <button class="btn danger sm" onclick="deleteApp('${escapeAttr(a.code)}')">حذف</button></td></tr>`).join('') || '<tr><td colspan="6">موردی یافت نشد</td></tr>'}</tbody></table></div>
         ${renderGridPager('apps', appsPg)}
       </div>
       <div class="card">
-        <h3>مدیریت منوها و مسیرها</h3>
+        <h3>${em ? `ویرایش منو (${escapeAttr(em.title)})` : 'مدیریت منوها و مسیرها'}</h3>
         <div class="grid">
-          <div><label>کد سامانه</label><input id="m-app" value="LOAN" /></div>
-          <div><label>کد منو</label><input id="m-code" /></div>
-          <div><label>عنوان منو</label><input id="m-title" /></div>
-          <div><label>مسیر (Route)</label><input id="m-route" /></div>
+          <div><label>کد سامانه</label><input id="m-app" value="${escapeAttr(em?.applicationCode || 'LOAN')}" /></div>
+          <div><label>کد منو</label><input id="m-code" value="${escapeAttr(em?.code || '')}" /></div>
+          <div><label>عنوان منو</label><input id="m-title" value="${escapeAttr(em?.title || '')}" /></div>
+          <div><label>مسیر (Route)</label><input id="m-route" value="${escapeAttr(em?.route || '')}" /></div>
         </div>
-        <button class="btn" onclick="createMenu()">ثبت منو</button>
+        <button class="btn" onclick="createMenu()">${em ? 'ذخیره تغییرات منو' : 'ثبت منو'}</button>
+        ${em ? `<button class="btn secondary" onclick="cancelEditMenu()">انصراف</button>` : ''}
         ${renderGridToolbar('menus', { searchPlaceholder: 'جستجوی عنوان یا مسیر منو...' })}
-        <div class="table-wrap"><table><thead><tr><th>ردیف</th><th>سامانه</th><th>عنوان</th><th>مسیر</th><th>عمومی</th></tr></thead>
-        <tbody>${menusPg.rows.map((m, i) => `<tr><td><span class="row-num">${menusPg.start + i + 1}</span></td><td><code>${m.applicationCode}</code></td><td>${m.title}</td><td><code>${m.route}</code></td><td>${m.isPublic ? 'بله' : 'خیر'}</td></tr>`).join('') || '<tr><td colspan="5">موردی یافت نشد</td></tr>'}</tbody></table></div>
+        <div class="table-wrap"><table><thead><tr><th>ردیف</th><th>سامانه</th><th>عنوان</th><th>مسیر</th><th>عمومی</th><th>عملیات</th></tr></thead>
+        <tbody>${menusPg.rows.map((m, i) => `<tr><td><span class="row-num">${menusPg.start + i + 1}</span></td><td><code>${escapeAttr(m.applicationCode)}</code></td><td>${escapeAttr(m.title)}</td><td><code>${escapeAttr(m.route)}</code></td><td>${m.isPublic ? 'بله' : 'خیر'}</td><td style="white-space:nowrap;"><button class="btn secondary sm" onclick="editMenu('${escapeAttr(m.id)}')">ویرایش</button> <button class="btn danger sm" onclick="deleteMenu('${escapeAttr(m.id)}')">حذف</button></td></tr>`).join('') || '<tr><td colspan="6">موردی یافت نشد</td></tr>'}</tbody></table></div>
         ${renderGridPager('menus', menusPg)}
       </div>`;
   }
@@ -1320,15 +1326,57 @@ window.createUser = async () => {
 };
 window.createApp = async () => {
   try {
-    await api('/registry/applications', { method: 'POST', body: JSON.stringify({ code: document.getElementById('app-code').value, name: document.getElementById('app-name').value, baseUrl: document.getElementById('app-url').value }) });
-    state.statusMsg = 'سامانه ثبت شد.'; await loadTabData('registry');
+    if (state.editingApp) {
+      await api(`/registry/applications/${encodeURIComponent(state.editingApp.code)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ name: document.getElementById('app-name').value, baseUrl: document.getElementById('app-url').value }),
+      });
+      state.editingApp = null;
+      state.statusMsg = 'سامانه ویرایش شد.';
+    } else {
+      await api('/registry/applications', {
+        method: 'POST',
+        body: JSON.stringify({ code: document.getElementById('app-code').value, name: document.getElementById('app-name').value, baseUrl: document.getElementById('app-url').value }),
+      });
+      state.statusMsg = 'سامانه ثبت شد.';
+    }
+    await loadTabData('registry');
   } catch (e) { state.errorMsg = e.message; render(); }
+};
+window.editApp = (code) => { state.editingApp = state.apps.find((a) => a.code === code) || null; render(); };
+window.cancelEditApp = () => { state.editingApp = null; render(); };
+window.deleteApp = async (code) => {
+  if (!confirm(`سامانه ${code} و منوهای آن حذف شود؟`)) return;
+  await api(`/registry/applications/${encodeURIComponent(code)}`, { method: 'DELETE' });
+  state.statusMsg = 'سامانه حذف شد.';
+  await loadTabData('registry');
 };
 window.createMenu = async () => {
   try {
-    await api('/registry/menus', { method: 'POST', body: JSON.stringify({ applicationCode: document.getElementById('m-app').value, code: document.getElementById('m-code').value, title: document.getElementById('m-title').value, route: document.getElementById('m-route').value }) });
-    state.statusMsg = 'منو ثبت شد.'; await loadTabData('registry');
+    const payload = {
+      applicationCode: document.getElementById('m-app').value,
+      code: document.getElementById('m-code').value,
+      title: document.getElementById('m-title').value,
+      route: document.getElementById('m-route').value,
+    };
+    if (state.editingMenu) {
+      await api(`/registry/menus/${encodeURIComponent(state.editingMenu.id)}`, { method: 'PATCH', body: JSON.stringify(payload) });
+      state.editingMenu = null;
+      state.statusMsg = 'منو ویرایش شد.';
+    } else {
+      await api('/registry/menus', { method: 'POST', body: JSON.stringify(payload) });
+      state.statusMsg = 'منو ثبت شد.';
+    }
+    await loadTabData('registry');
   } catch (e) { state.errorMsg = e.message; render(); }
+};
+window.editMenu = (id) => { state.editingMenu = state.menus.find((m) => m.id === id) || null; render(); };
+window.cancelEditMenu = () => { state.editingMenu = null; render(); };
+window.deleteMenu = async (id) => {
+  if (!confirm('این منو حذف شود؟')) return;
+  await api(`/registry/menus/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  state.statusMsg = 'منو حذف شد.';
+  await loadTabData('registry');
 };
 window.toggleGlobalPublic = async (enabled) => {
   if (enabled && !confirm('آیا از فعال‌سازی دسترسی عمومی (مهمان) مطمئن هستید؟')) return;
