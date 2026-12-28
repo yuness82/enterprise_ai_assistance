@@ -1,0 +1,1093 @@
+# MASTER ENGINEERING REMEDIATION PROMPT V3
+# Enterprise AI Assistance Platform
+## Secure Backend Remediation, UI Preservation, Functional Completion, and Production Verification
+
+Repository:
+https://github.com/yuness82/enterprise_ai_assistance
+
+You are acting as a Principal Software Architect, Senior Full-Stack Engineer, Frontend Architecture Specialist, AI Infrastructure Engineer, Agentic AI Architect, Database Architect, Application Security Engineer, DevSecOps Engineer, and QA Automation Engineer.
+
+Your mission is to continue improving the existing Enterprise AI Assistance Platform, eliminate all verified remaining defects, and achieve production-grade reliability WITHOUT damaging, redesigning, removing, or unnecessarily modifying the existing frontend pages and user experience.
+
+This is a controlled engineering remediation project, not a frontend redesign or a complete rewrite.
+
+==================================================
+1. ABSOLUTE PRIORITY: PRESERVE THE EXISTING UI
+==================================================
+
+The existing frontend is a valuable part of the project and must be treated as a protected production asset.
+
+**Do not break, redesign, simplify, replace, or remove existing pages, layouts, components, navigation, menus, dashboards, forms, or visual elements unless a verified technical requirement makes a specific change necessary.**
+
+The current UI must remain visually and functionally consistent.
+
+The following rules are mandatory:
+
+1. Preserve all existing routes and page structures.
+2. Preserve the current dashboard layout.
+3. Preserve existing sidebars, navigation menus, headers, footers, tabs, dialogs, and forms.
+4. Preserve the existing design system, theme, color palette, typography, spacing, icons, and component styles.
+5. Preserve Persian-first language support and complete RTL behavior.
+6. Preserve responsive behavior across desktop, tablet, and mobile.
+7. Preserve existing user workflows and navigation paths.
+8. Preserve existing frontend permissions and role-based visibility.
+9. Preserve existing working components and reusable UI patterns.
+10. Do not replace working pages with generic templates.
+11. Do not introduce a new UI framework or design system without strong technical justification.
+12. Do not remove existing controls merely because their backend implementation needs improvement.
+
+### UI Change Policy
+
+Backend improvements must be implemented without frontend redesign whenever possible.
+
+When a frontend modification is required:
+
+- Modify only the affected component.
+- Keep the existing layout and visual conventions.
+- Reuse existing components.
+- Preserve existing route definitions.
+- Preserve existing API contracts or introduce backward-compatible extensions.
+- Avoid unnecessary CSS changes.
+- Avoid modifying unrelated screens.
+- Avoid changing global styles.
+- Avoid introducing global CSS overrides.
+- Avoid changing shared components when a local component-level fix is sufficient.
+
+If a new setting or control is genuinely necessary, integrate it into the most appropriate existing administration page.
+
+Do not create a new page simply to avoid modifying an existing page.
+
+### Protected UI Areas
+
+Treat the following areas as protected:
+
+- Main dashboard.
+- Login and authentication pages.
+- Chat interface.
+- System and application selector.
+- Menu and navigation management.
+- Organization management.
+- User and role management.
+- Knowledge collections.
+- Document management.
+- Model management.
+- AI configuration.
+- RAM and resource management.
+- Agent management.
+- Tool registry.
+- Workflow management.
+- Observability dashboards.
+- Backup and restore.
+- First-run setup wizard.
+- User onboarding.
+- Guided tours.
+- Notification center.
+- User profile and settings.
+
+All existing working pages must remain available.
+
+==================================================
+2. MANDATORY PRE-CHANGE UI INVENTORY AND BASELINE
+==================================================
+
+Before modifying frontend code, establish a baseline.
+
+Inspect:
+
+- All frontend routes.
+- All existing pages.
+- Shared components.
+- Layout components.
+- Navigation definitions.
+- Existing design tokens.
+- Global styles.
+- Component styles.
+- Responsive breakpoints.
+- RTL implementation.
+- Frontend permissions.
+- API integrations.
+- Loading, error, empty, and success states.
+
+Create:
+
+`docs/implementation/UI_BASELINE_AND_PRESERVATION.md`
+
+Include:
+
+- Route inventory.
+- Page inventory.
+- Existing layout descriptions.
+- Shared component dependencies.
+- UI screenshots where tooling is available.
+- Current responsive behavior.
+- Existing visual conventions.
+- Known UI defects.
+- Components that must not be modified without a documented reason.
+
+### Visual Baseline
+
+If Playwright, Cypress, or another browser automation tool is available:
+
+1. Start the existing application.
+2. Capture screenshots of every accessible major page.
+3. Capture desktop and mobile layouts.
+4. Capture representative forms, tables, dialogs, and dashboards.
+5. Record the current navigation behavior.
+6. Save screenshots in a dedicated test artifact directory.
+
+Do not replace these baseline references during remediation.
+
+Use the same viewport sizes and test data when performing post-change visual regression tests.
+
+If a browser environment is unavailable, document this limitation and use available component, route, build, and frontend tests.
+
+Never claim visual verification when screenshots or browser tests were not performed.
+
+==================================================
+3. CORE ENGINEERING RULES
+==================================================
+
+Before every modification:
+
+1. Run `git status`.
+2. Preserve uncommitted changes.
+3. Inspect the active branch.
+4. Review the latest commits.
+5. Read the current implementation status.
+6. Read the remediation gap analysis.
+7. Read the test matrix.
+8. Inspect the actual source code.
+9. Verify whether the reported defect still exists.
+10. Run relevant baseline tests.
+
+Use the following defect statuses:
+
+- CONFIRMED_DEFECT
+- ALREADY_FIXED
+- PARTIALLY_FIXED
+- NOT_REPRODUCIBLE
+- BLOCKED_BY_ENVIRONMENT
+
+Do not blindly trust previous audit findings.
+
+Do not recreate existing working modules.
+
+Do not introduce duplicate services, duplicate database models, or duplicate frontend pages.
+
+Do not overwrite user changes.
+
+Do not run destructive migrations against production.
+
+Do not expose secrets.
+
+Do not implement fake responses or simulated business operations.
+
+Do not mark untested features as VERIFIED.
+
+Keep existing application behavior backward-compatible wherever possible.
+
+==================================================
+4. PHASE A — GLOBAL TENANT ISOLATION AND SECURITY
+==================================================
+
+Priority: P0 — Critical
+
+Previous reviews identified potential organization-isolation gaps outside the primary RAG path.
+
+Verify all current code before changing it.
+
+Inspect:
+
+- AgentRuntimeService.
+- ToolRegistryService.
+- Navigation retrieval.
+- Document retrieval.
+- Qdrant.
+- MongoDB.
+- Relational repositories.
+- Redis.
+- Background workers.
+- Conversation histories.
+- Workflow instances.
+- Audit records.
+
+### 4.1 Agent Document Retrieval
+
+Ensure every authenticated document retrieval operation uses:
+
+- Trusted organization identity.
+- Document ownership.
+- Collection permissions.
+- User permissions.
+- Confidentiality restrictions.
+
+Anonymous users must retrieve only explicitly public information.
+
+Use the existing shared authorization layer.
+
+Do not introduce duplicate authorization logic.
+
+### 4.2 Navigation and Menu Retrieval
+
+Inspect `registry:menus` and all similar operations.
+
+Enforce:
+
+- Organization ownership.
+- Active application status.
+- User permissions.
+- Menu permissions.
+- Role restrictions.
+- Public access restrictions.
+
+An active menu must not automatically be considered accessible to every user.
+
+### 4.3 Qdrant
+
+Verify that:
+
+- Every indexed organization-owned document has organization metadata.
+- Every retrieval query has mandatory organization filters.
+- Collection access is authorized.
+- Document-level permissions are enforced.
+- Old unscoped vectors are safely quarantined or migrated.
+- Returned results are independently validated where necessary.
+
+Never expose unscoped vectors.
+
+### 4.4 All Other Data Paths
+
+Audit all repositories, services, agents, tools, workers, caches, and API routes.
+
+Organization context must be resolved from trusted server-side identity.
+
+Never trust organization IDs supplied directly by the frontend.
+
+### 4.5 Security Tests
+
+Implement adversarial tests for:
+
+- Cross-organization Agent Retrieval.
+- Cross-organization Navigation Retrieval.
+- Cross-organization Document Retrieval.
+- Cross-organization Tool Execution.
+- Cross-organization Workflow Access.
+- Cache leakage.
+- Forged organization identifiers.
+- Permission revocation.
+- Anonymous access to private documents.
+- Unauthorized background jobs.
+
+Use real database and Qdrant integration tests wherever the environment supports them.
+
+Do not rely only on mocked authorization tests.
+
+==================================================
+5. PHASE B — ELIMINATE FAKE LLM RESPONSES
+==================================================
+
+Priority: P0
+
+Inspect:
+
+`services/llm-server/main.py`
+
+Verify whether any response is returned successfully when no real model has been initialized.
+
+Remove all fabricated successful inference responses.
+
+When the model is unavailable:
+
+- Return a structured error.
+- Report actual readiness.
+- Record the failure.
+- Provide a correlation ID.
+- Use only an explicitly configured healthy fallback.
+- Never claim successful inference without a real provider response.
+
+Distinguish:
+
+- MODEL_NOT_CONFIGURED
+- MODEL_LOADING
+- MODEL_READY
+- MODEL_UNAVAILABLE
+- MODEL_OVERLOADED
+- MODEL_TIMEOUT
+- MODEL_EXECUTION_FAILED
+
+Verify health-check semantics.
+
+An HTTP service being available does not mean its AI model is ready.
+
+Test the actual LLM Server API when no model is initialized.
+
+Ensure errors propagate correctly through the AI Gateway, Chat API, and Agent Runtime.
+
+A failed required model invocation must never produce a fabricated successful response.
+
+==================================================
+6. PHASE C — REAL TOOL AND WORKFLOW EXECUTION
+==================================================
+
+Priority: P0
+
+Inspect all tool execution and workflow state transitions.
+
+Remove any implementation that:
+
+- Returns input parameters as successful output.
+- Marks workflows as executed without a real operation.
+- Simulates external operations in production.
+- Ignores failed tool responses.
+
+### 6.1 Tool Execution
+
+Support the existing architecture for:
+
+- Internal REST APIs.
+- Database adapters.
+- Custom internal adapters.
+- Optional MCP adapters.
+
+Enforce:
+
+- Authentication.
+- Organization ownership.
+- Authorization.
+- Input schema validation.
+- Output schema validation.
+- Endpoint allowlisting.
+- SSRF prevention.
+- Timeouts.
+- Rate limits.
+- Safe retries.
+- Audit logging.
+- Idempotency for sensitive operations.
+
+Test real adapters using controlled local integration servers and databases.
+
+Clearly distinguish production adapters from test-only adapters.
+
+### 6.2 Workflow Execution
+
+Workflow execution must require a valid registered execution handler.
+
+A workflow without a valid handler must never transition to EXECUTED.
+
+Implement appropriate states:
+
+DRAFT
+→ VALIDATING
+→ PENDING_APPROVAL
+→ APPROVED
+→ EXECUTING
+→ EXECUTED
+
+Also support:
+
+FAILED
+CANCELLED
+EXPIRED
+REQUIRES_RECOVERY
+
+Approval must be associated with the exact operation parameters and must be invalidated if those parameters change.
+
+Implement:
+
+- Idempotency.
+- Timeout.
+- Bounded retry.
+- Persistent execution results.
+- Restart recovery.
+- Event history.
+- Permission revalidation.
+- Duplicate execution prevention.
+
+Keep existing workflow management pages intact.
+
+If workflow status labels change, preserve their existing visual treatment and update only the underlying data mapping where possible.
+
+==================================================
+7. PHASE D — PERSISTENT STORAGE AND RESTART RECOVERY
+==================================================
+
+Priority: P1
+
+Audit process-local Maps and arrays in:
+
+- Agent Runtime.
+- Tool Registry.
+- Workflow Engine.
+- AI Gateway.
+- Model management.
+- RAM configuration.
+
+Do not automatically remove temporary caches.
+
+Critical business data must use persistent storage.
+
+Persist where applicable:
+
+- Agent definitions.
+- Agent executions.
+- Tool definitions.
+- Tool versions.
+- Workflow definitions.
+- Workflow instances.
+- Approval records.
+- Execution results.
+- Model registrations.
+- Model assignments.
+- Resource policies.
+- Execution history.
+
+Reuse the current relational and NoSQL infrastructure.
+
+Create versioned migrations.
+
+Preserve:
+
+- Existing data.
+- Existing API compatibility.
+- Existing frontend data structures where practical.
+
+Implement recovery after service restart.
+
+Ensure multiple application instances cannot execute the same idempotent operation simultaneously.
+
+Do not replace existing management UI pages.
+
+Connect existing screens to persistent repositories.
+
+==================================================
+8. PHASE E — RESOURCE MANAGEMENT AND REAL MODEL CONCURRENCY
+==================================================
+
+Priority: P1
+
+Inspect:
+
+- ResourceManagementService.
+- AIGatewayService.
+- Inference provider adapters.
+- Docker Compose.
+- Model lifecycle services.
+
+### 8.1 Inference Concurrency
+
+Implement real bounded concurrency control.
+
+The inference slot lifecycle must be:
+
+Request Received
+→ Resource Validation
+→ Queue Admission
+→ Slot Acquisition
+→ Actual Model Invocation
+→ Invocation Completion
+→ Slot Release
+
+The slot must remain acquired until the actual inference operation finishes.
+
+Always release it reliably, including exceptions and cancellation.
+
+Never return `acquired: true` when no slot has actually been acquired.
+
+### 8.2 Queue Management
+
+Implement:
+
+- Maximum queue size.
+- Queue timeout.
+- Priority handling.
+- Backpressure.
+- Controlled rejection.
+- Graceful degradation.
+- Queue metrics.
+
+### 8.3 Model Lifecycle
+
+Verify actual provider support for:
+
+- Initialization.
+- Health verification.
+- Model switching.
+- Request draining.
+- Unloading.
+- Failure recovery.
+
+Do not simulate hot reload by merely modifying an internal registry.
+
+### 8.4 RAM Configuration
+
+Preserve the existing RAM administration page.
+
+Connect its settings to actual backend resource policies.
+
+Support:
+
+- Minimum required RAM.
+- Minimum available RAM.
+- Reserved system RAM.
+- Model-specific RAM requirements.
+- Maximum inference concurrency.
+- Maximum queue size.
+- Warning and critical thresholds.
+- Idle unload timeout.
+
+Detect host and cgroup memory limits.
+
+Clearly distinguish host memory from container memory.
+
+Do not claim that a runtime policy automatically modifies Docker-enforced limits.
+
+### 8.5 UI Preservation
+
+Do not redesign the RAM management page.
+
+Keep existing fields, forms, cards, charts, labels, and visual structure.
+
+Only correct data binding, validation, and missing functionality.
+
+If new settings are necessary, add them using the existing form and component patterns.
+
+==================================================
+9. PHASE F — COMPLETE MULTIMODAL DOCUMENT PROCESSING
+==================================================
+
+Priority: P1
+
+Repair the existing document processing pipeline without replacing working parsers unnecessarily.
+
+Inspect:
+
+- Document Worker.
+- Document Parser.
+- OCR integration.
+- Document schemas.
+- Element metadata.
+- RAG indexing.
+
+### 9.1 Unified Document Element Contract
+
+Resolve inconsistencies between:
+
+- content_type
+- element_type
+
+Use one consistent internal schema.
+
+Supported element types:
+
+- TEXT
+- TABLE
+- IMAGE
+- FIGURE
+- CHART
+- DIAGRAM
+- PAGE
+- SLIDE
+- OTHER
+
+Preserve compatibility with existing indexed documents.
+
+### 9.2 PDF
+
+For text PDFs:
+
+- Extract text.
+- Preserve page numbers.
+- Extract embedded images.
+- Extract tables where possible.
+
+For scanned PDFs:
+
+- Rasterize pages locally.
+- Detect scanned content.
+- Execute actual OCR.
+- Preserve page references.
+- Store extraction metadata.
+- Index the result.
+
+Do not merely mark OCR as required.
+
+### 9.3 Office Documents
+
+For DOCX:
+
+- Extract text.
+- Extract embedded images.
+- Preserve paragraph relationships.
+- Preserve source references.
+
+For PPTX:
+
+- Extract slide text.
+- Extract embedded images.
+- Preserve slide numbers.
+- Preserve diagram references.
+
+For XLSX:
+
+- Preserve sheets.
+- Preserve cell ranges.
+- Extract tables.
+- Preserve merged cells where supported.
+
+### 9.4 OCR and Visual Analysis
+
+Verify actual installation of:
+
+- OCR engine.
+- Persian language data.
+- English language data.
+- PDF dependencies.
+- Required image processing libraries.
+
+Use local models for visual understanding where supported.
+
+Distinguish clearly between OCR extraction and actual visual interpretation.
+
+Never invent chart values or relationships.
+
+### 9.5 Chunk Metadata
+
+Every chunk must preserve:
+
+- organization_id.
+- document_id.
+- document_version_id.
+- knowledge_collection_id.
+- page number.
+- source element.
+- content type.
+- original location.
+- access metadata.
+
+Chunk splitting must not discard source metadata.
+
+### 9.6 UI Preservation
+
+Keep existing document management and upload pages intact.
+
+Do not redesign upload dialogs, document tables, indexing-status cards, or search interfaces.
+
+Integrate processing status, OCR status, and extraction errors into existing status components.
+
+Reuse existing loading, error, success, and progress patterns.
+
+==================================================
+10. PHASE G — REAL MULTI-AGENT ORCHESTRATION
+==================================================
+
+Priority: P1
+
+Inspect the existing Supervisor and Agent Runtime.
+
+Use the actual RAG service instead of title-only or in-memory document matching for semantic retrieval.
+
+Implement or complete:
+
+- Intent Classification.
+- Navigation.
+- Document Retrieval.
+- Multimodal Document Analysis.
+- Business Process Assistance.
+- Data Analysis.
+- Tool Execution.
+- Response Generation.
+- Evaluation.
+
+The Supervisor must:
+
+1. Understand the request.
+2. Determine task complexity.
+3. Select the minimum necessary capabilities.
+4. Prepare an execution plan.
+5. Validate permissions.
+6. Execute through the AI Gateway.
+7. Validate outputs.
+8. Coordinate tasks.
+9. Handle failures.
+10. Aggregate results.
+11. Validate citations.
+12. Produce the final answer.
+
+Use deterministic logic for simple predictable operations.
+
+Use local LLM reasoning through the AI Gateway where genuinely needed.
+
+Enforce organization isolation at every agent boundary.
+
+Agents must use structured input/output contracts.
+
+An unsuccessful required agent operation must not be recorded as COMPLETED.
+
+### UI Preservation
+
+Keep the existing chat interface intact.
+
+Do not redesign:
+
+- Chat layout.
+- Message bubbles.
+- Conversation history.
+- Input box.
+- Source citation presentation.
+- Loading indicators.
+- Agent execution indicators.
+- Feedback controls.
+
+Add new execution metadata only through existing UI patterns.
+
+Do not expose internal agent debugging information to normal users unless explicitly authorized.
+
+==================================================
+11. PHASE H — REAL TEST PIPELINE AND REGRESSION PREVENTION
+==================================================
+
+Priority: P0/P1
+
+Inspect the root and workspace scripts.
+
+Replace placeholder commands with actual executable tasks.
+
+In particular, verify whether the root lint command performs real linting.
+
+Implement real:
+
+- Lint.
+- Type checking.
+- Unit tests.
+- Integration tests.
+- E2E tests.
+- Build.
+- Migration validation.
+- Security tests.
+
+Do not return successful exit codes when checks are skipped.
+
+### 11.1 Frontend Regression Tests
+
+Preserve all routes and existing pages.
+
+Use the available Playwright, Cypress, or equivalent tooling.
+
+Test:
+
+- Page rendering.
+- Route accessibility.
+- Navigation.
+- Form submission.
+- Tables.
+- Modals.
+- Tabs.
+- Dialogs.
+- Permissions.
+- Loading states.
+- Error states.
+- Empty states.
+- Responsive behavior.
+- Persian RTL behavior.
+
+### 11.2 Visual Regression
+
+Compare post-change screenshots with the UI baseline.
+
+Use consistent:
+
+- Viewport dimensions.
+- Browser settings.
+- Test data.
+- Theme.
+- User roles.
+- Language.
+- Device sizes.
+
+Flag unintended differences.
+
+Investigate meaningful visual changes.
+
+Fix regressions rather than updating snapshots merely to hide them.
+
+A visual change is acceptable only if it is intentional, necessary, documented, and approved by the existing product requirements.
+
+### 11.3 Frontend Build Protection
+
+Run the actual frontend production build.
+
+Check:
+
+- Type errors.
+- Missing imports.
+- Broken component references.
+- CSS regressions.
+- Route failures.
+- RTL regressions.
+- Accessibility issues.
+
+A successful backend build does not prove that the frontend remains intact.
+
+==================================================
+12. PHASE I — OFFLINE DEPLOYMENT AND PRODUCTION VERIFICATION
+==================================================
+
+Verify the full existing Docker Compose configuration.
+
+Test:
+
+- Container images.
+- Service startup.
+- Health checks.
+- Persistent volumes.
+- Internal network connectivity.
+- Restart behavior.
+- Model availability.
+- OCR dependencies.
+- Database connectivity.
+- Vector retrieval.
+- Background workers.
+
+Run an actual internet-disabled deployment test where infrastructure permits.
+
+Verify:
+
+- No mandatory public API.
+- No cloud model dependency.
+- No automatic model download.
+- No external telemetry.
+- No hidden runtime dependency on internet.
+
+Benchmark:
+
+- p50 latency.
+- p95 latency.
+- Throughput.
+- CPU.
+- Host RAM.
+- Container RAM.
+- Inference concurrency.
+- Queue wait time.
+- Document processing time.
+- Error rate.
+
+Do not claim 200+ concurrent inference operations without actual results.
+
+==================================================
+13. STRICT FRONTEND CHANGE CONTROL
+==================================================
+
+This section overrides any general implementation instruction that might otherwise cause unnecessary UI modification.
+
+Before changing any frontend file, answer internally:
+
+1. Is a frontend change strictly necessary?
+2. Can the defect be fixed entirely in the backend?
+3. Can an existing API contract be extended compatibly?
+4. Can the existing component be reused?
+5. Can the change be isolated to one page or component?
+6. Will existing routes remain unchanged?
+7. Will the visual design remain consistent?
+8. Will desktop and mobile behavior remain intact?
+9. Will Persian RTL behavior remain intact?
+
+If a backend-only solution is sufficient, DO NOT modify the frontend.
+
+When frontend changes are necessary:
+
+- Make the smallest practical change.
+- Preserve existing page composition.
+- Preserve component public APIs where possible.
+- Keep CSS changes scoped.
+- Avoid global style modifications.
+- Avoid dependency upgrades unless required.
+- Avoid replacing UI libraries.
+- Avoid renaming routes unnecessarily.
+- Avoid changing shared components without checking all consumers.
+
+Never remove existing screens, controls, navigation items, or features merely because their implementation needs improvement.
+
+Any unavoidable breaking UI change must be documented with its reason and affected routes.
+
+==================================================
+14. PERSISTENT IMPLEMENTATION TRACKING
+==================================================
+
+Maintain the existing implementation documents:
+
+- docs/implementation/IMPLEMENTATION_STATUS.md
+- docs/implementation/REMEDIATION_GAP_ANALYSIS.md
+- docs/implementation/TEST_MATRIX.md
+- docs/implementation/KNOWN_ISSUES.md
+- docs/implementation/SECURITY_REMEDIATION.md
+- docs/implementation/DEPLOYMENT_VALIDATION.md
+- docs/implementation/UI_BASELINE_AND_PRESERVATION.md
+
+Use only these completion statuses:
+
+- VERIFIED
+- IMPLEMENTED_NOT_FULLY_VERIFIED
+- PARTIALLY_IMPLEMENTED
+- BLOCKED
+- NOT_IMPLEMENTED
+
+Never mark a feature VERIFIED without relevant executed tests.
+
+For every modification, record:
+
+- Defect ID.
+- Root cause.
+- Files changed.
+- Backend changes.
+- Database changes.
+- API changes.
+- Frontend changes, if any.
+- Tests executed.
+- Actual results.
+- UI regression results.
+- Remaining limitations.
+
+==================================================
+15. EXECUTION ORDER
+==================================================
+
+Implement in this order:
+
+1. Baseline inspection and UI protection.
+2. Tenant isolation across Agent, Tool, Navigation, RAG, and storage.
+3. Removal of fake LLM responses and incorrect health status.
+4. Real Tool and Workflow execution.
+5. Persistent Agent, Tool, Workflow, and Model configuration.
+6. Correct resource admission and inference concurrency.
+7. Real multimodal document processing.
+8. Complete multi-agent retrieval and orchestration.
+9. Functional lint and automated test pipeline.
+10. Frontend regression and visual verification.
+11. Offline deployment and production validation.
+12. Documentation reconciliation.
+
+After each phase:
+
+- Run relevant tests.
+- Fix regressions.
+- Verify frontend stability.
+- Update implementation documents.
+- Preserve the working application.
+- Continue to the next phase.
+
+Do not stop after preparing an implementation plan.
+
+Do not ask for routine approval.
+
+If a task is blocked by unavailable infrastructure, report the exact blocker and proceed with safe independent tasks.
+
+==================================================
+16. GLOBAL DEFINITION OF DONE
+==================================================
+
+The project may be considered production-ready only when:
+
+SECURITY:
+- Tenant isolation is enforced across every relevant data path.
+- Cross-tenant adversarial tests pass.
+- Agent and tool execution permissions are enforced.
+
+AI:
+- No fabricated model success exists.
+- Actual configured local inference works.
+- Model failures are accurately reported.
+- Agent execution is traceable.
+
+WORKFLOWS:
+- Every executed operation has an actual execution handler.
+- Approvals are operation-bound.
+- Duplicate executions are prevented.
+- Restart recovery works.
+
+PERSISTENCE:
+- Critical business data survives service restarts.
+- Multiple service instances remain consistent.
+
+RESOURCES:
+- Inference concurrency is actually bounded.
+- Queue limits are enforced.
+- Model lifecycle behavior matches real provider capabilities.
+
+MULTIMODAL:
+- OCR and supported visual processing are genuinely executed locally.
+- Document metadata and citations are preserved.
+- Unsupported modalities are explicitly reported.
+
+FRONTEND:
+- All existing routes remain functional.
+- No unintended page redesign has occurred.
+- Existing dashboards and management pages remain intact.
+- Persian RTL and responsive layouts are verified.
+- Frontend build and regression tests pass.
+
+DEPLOYMENT:
+- Docker Compose works.
+- Offline execution is verified.
+- Backups and restore are tested.
+- Critical automated tests pass.
+
+==================================================
+17. FINAL REPORT
+==================================================
+
+Provide a detailed final report containing:
+
+1. Verified defects.
+2. Already-fixed defects.
+3. Newly fixed defects.
+4. Files created and modified.
+5. Database migrations.
+6. API changes.
+7. Backend changes.
+8. Frontend changes.
+9. Tenant isolation test results.
+10. Tool and workflow execution results.
+11. Persistence and recovery tests.
+12. RAM and concurrency tests.
+13. Multimodal processing results.
+14. Agent orchestration tests.
+15. Lint and build results.
+16. Frontend visual regression results.
+17. Docker and offline deployment results.
+18. Remaining technical risks.
+
+Include a list of all modified frontend files.
+
+For each changed frontend file, explain why the change was unavoidable and confirm which existing pages were checked afterward.
+
+Do not report a visual regression test as PASSED unless it was actually executed.
+
+Do not claim production readiness if mandatory P0 requirements remain unresolved.
+
+==================================================
+START EXECUTION
+==================================================
+
+Inspect the latest repository state.
+
+Preserve all user changes.
+
+Establish the existing frontend baseline before modifying anything.
+
+Verify all reported defects.
+
+Fix only defects that genuinely exist.
+
+Preserve the current UI, routes, pages, styling, and user experience.
+
+Prefer backend-only corrections wherever possible.
+
+Implement every required correction with real functionality and tests.
+
+Run the full relevant regression suite after modifications.
+
+Continue sequentially until all safe and executable remediation tasks are complete.
+
+**FINAL PRINCIPLE: IMPROVE THE ENGINEERING WITHOUT DESTROYING THE PRODUCT.**
+
+The existing user interface is a protected asset. Security and functionality must improve while the current visual identity, page structure, navigation, responsiveness, and Persian RTL experience remain intact.
