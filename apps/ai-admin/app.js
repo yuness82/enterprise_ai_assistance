@@ -273,6 +273,27 @@ let state = {
   tourActive: false,
   tourStep: 0,
   tourDef: null,
+  ssoApi: { baseUrl: 'https://oauth.aanet.ir', tokenValidation: '/auth/introspect', jwks: '/.well-known/jwks.json' },
+  ssoDb: {
+    engine: 'POSTGRES',
+    host: 'postgres18',
+    port: 5432,
+    database: 'oauth',
+    username: 'postgres',
+    password: '',
+    schemas: [],
+    activeSchema: 'public',
+    tables: [],
+    sysTable: '',
+    sysCols: [],
+    sysPreview: [],
+    sysMap: { codeCol: '', nameCol: '', urlCol: '' },
+    menuTable: '',
+    menuCols: [],
+    menuPreview: [],
+    menuMap: { appCol: '', codeCol: '', titleCol: '', routeCol: '' },
+  },
+  ssoSyncHistory: [],
 };
 
 async function api(path, opts = {}) {
@@ -312,6 +333,17 @@ async function loadTabData(tab) {
     }
     if (tab === 'public') state.publicPolicy = await api('/public-access/policy');
     if (tab === 'documents') state.docs = await api('/documents');
+    if (tab === 'sso') {
+      const apiCfg = await api('/sso/api-config').catch(() => ({}));
+      if (apiCfg?.configured) {
+        state.ssoApi = {
+          baseUrl: apiCfg.baseUrl || state.ssoApi.baseUrl,
+          tokenValidation: apiCfg.endpoints?.tokenValidation || state.ssoApi.tokenValidation,
+          jwks: apiCfg.endpoints?.jwks || state.ssoApi.jwks,
+        };
+      }
+      state.ssoSyncHistory = await api('/sso/sync/history').catch(() => []);
+    }
     if (tab === 'rag') {
       state.ragConfig = await api('/admin/rag-config');
       state.modelConfig = await api('/admin/model-config');
@@ -554,15 +586,109 @@ function renderBody() {
       </div>`;
   }
   if (state.tab === 'sso') {
+    const sd = state.ssoDb;
+    const renderColOpts = (cols, selected) =>
+      `<option value="">-- انتخاب ستون --</option>` +
+      cols.map((c) => `<option value="${escapeAttr(c.name)}" ${selected === c.name ? 'selected' : ''}>${c.name} (${c.dataType})</option>`).join('');
+    const renderTableOpts = (tables, selected) =>
+      `<option value="">-- انتخاب جدول --</option>` +
+      tables.map((t) => `<option value="${escapeAttr(t.name)}" ${selected === t.name ? 'selected' : ''}>${t.name}</option>`).join('');
+    const renderPreviewTable = (rows) => {
+      if (!rows || !rows.length) return '';
+      const keys = Object.keys(rows[0]).slice(0, 7);
+      return `<div class="table-wrap"><table><thead><tr><th>ردیف</th>${keys.map((k) => `<th><code>${k}</code></th>`).join('')}</tr></thead>
+        <tbody>${rows.map((r, i) => `<tr><td><span class="row-num">${i + 1}</span></td>${keys.map((k) => `<td>${escapeAttr(String(r[k] ?? ''))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+    };
     return `
       <div class="card">
-        <h3>پیکربندی SSO (API و پایگاه‌داده)</h3>
+        <h3>پیکربندی SSO API (احراز هویت OIDC)</h3>
         <div class="grid">
-          <div><label>آدرس پایه SSO API</label><input id="sso-url" placeholder="https://sso.internal.local" /></div>
-          <div><label>مسیر اعتبارسنجی توکن</label><input id="sso-val" value="/oauth/introspect" /></div>
-          <div><label>مسیر JWKS</label><input id="sso-jwks" value="/.well-known/jwks.json" /></div>
+          <div><label>آدرس پایه SSO API</label><input id="sso-url" value="${escapeAttr(state.ssoApi.baseUrl)}" placeholder="https://oauth.aanet.ir" /></div>
+          <div><label>مسیر اعتبارسنجی توکن</label><input id="sso-val" value="${escapeAttr(state.ssoApi.tokenValidation)}" placeholder="/auth/introspect" /></div>
+          <div><label>مسیر JWKS</label><input id="sso-jwks" value="${escapeAttr(state.ssoApi.jwks)}" placeholder="/.well-known/jwks.json" /></div>
         </div>
         <button class="btn" onclick="saveSsoApi()">ذخیره پیکربندی SSO API</button>
+      </div>
+
+      <div class="card">
+        <h3>اتصال به پایگاه‌داده SSO و ایمپورت بصری سامانه‌ها و منوها (برای راهنمای چت)</h3>
+        <div class="grid">
+          <div><label>موتور دیتابیس</label>
+            <select id="ssodb-engine">
+              <option value="POSTGRES" ${sd.engine === 'POSTGRES' ? 'selected' : ''}>PostgreSQL</option>
+              <option value="MSSQL" ${sd.engine === 'MSSQL' ? 'selected' : ''}>SQL Server</option>
+              <option value="ORACLE" ${sd.engine === 'ORACLE' ? 'selected' : ''}>Oracle</option>
+              <option value="MYSQL" ${sd.engine === 'MYSQL' ? 'selected' : ''}>MySQL</option>
+            </select>
+          </div>
+          <div><label>میزبان (Host)</label><input id="ssodb-host" value="${escapeAttr(sd.host)}" /></div>
+          <div><label>پورت</label><input id="ssodb-port" type="number" value="${escapeAttr(sd.port)}" /></div>
+          <div><label>نام دیتابیس (مثل oauth)</label><input id="ssodb-name" value="${escapeAttr(sd.database)}" /></div>
+          <div><label>نام کاربری (Read-Only)</label><input id="ssodb-user" value="${escapeAttr(sd.username)}" /></div>
+          <div><label>رمز عبور</label><input id="ssodb-pass" type="password" value="${escapeAttr(sd.password)}" placeholder="••••••••" /></div>
+        </div>
+        <div style="margin-top:8px;">
+          <button class="btn secondary" onclick="testSsoDb()">تست اتصال</button>
+          <button class="btn" onclick="discoverSsoDb()">بارگذاری اسکیما و جداول</button>
+        </div>
+
+        ${sd.tables.length ? `
+        <div class="step-box" style="margin-top:16px;">
+          <h4>۱) انتخاب جدول سامانه‌ها و نگاشت ستون‌ها</h4>
+          <div class="grid">
+            <div><label>اسکیما</label>
+              <select id="ssodb-schema" onchange="discoverSsoDb(this.value)">
+                ${sd.schemas.map((s) => `<option value="${escapeAttr(s)}" ${sd.activeSchema === s ? 'selected' : ''}>${s}</option>`).join('')}
+              </select>
+            </div>
+            <div><label>جدول سامانه‌ها (مثلاً tb_system)</label>
+              <select id="ssodb-systable">${renderTableOpts(sd.tables, sd.sysTable)}</select>
+            </div>
+            <div style="display:flex;align-items:flex-end;">
+              <button class="btn secondary sm" type="button" onclick="inspectSsoTable('sys')">پیش‌نمایش و بارگذاری ستون‌ها</button>
+            </div>
+          </div>
+          ${sd.sysCols.length ? `
+          <div class="grid" style="margin-top:10px;">
+            <div><label>ستون کد/شناسه سامانه</label><select id="sys-col-code">${renderColOpts(sd.sysCols, sd.sysMap.codeCol)}</select></div>
+            <div><label>ستون نام سامانه</label><select id="sys-col-name">${renderColOpts(sd.sysCols, sd.sysMap.nameCol)}</select></div>
+            <div><label>ستون نشانی (URL - اختیاری)</label><select id="sys-col-url">${renderColOpts(sd.sysCols, sd.sysMap.urlCol)}</select></div>
+          </div>
+          ${renderPreviewTable(sd.sysPreview)}
+          ` : ''}
+        </div>
+
+        <div class="step-box">
+          <h4>۲) انتخاب جدول منوها و نگاشت ستون‌ها</h4>
+          <div class="grid">
+            <div><label>جدول منوها (مثلاً tb_system_menu)</label>
+              <select id="ssodb-menutable">${renderTableOpts(sd.tables, sd.menuTable)}</select>
+            </div>
+            <div style="display:flex;align-items:flex-end;">
+              <button class="btn secondary sm" type="button" onclick="inspectSsoTable('menu')">پیش‌نمایش و بارگذاری ستون‌ها</button>
+            </div>
+          </div>
+          ${sd.menuCols.length ? `
+          <div class="grid" style="margin-top:10px;">
+            <div><label>ستون عنوان منو (فارسی)</label><select id="menu-col-title">${renderColOpts(sd.menuCols, sd.menuMap.titleCol)}</select></div>
+            <div><label>ستون مسیر صفحه (Route / Link)</label><select id="menu-col-route">${renderColOpts(sd.menuCols, sd.menuMap.routeCol)}</select></div>
+            <div><label>ستون شناسه/کد سامانه</label><select id="menu-col-app">${renderColOpts(sd.menuCols, sd.menuMap.appCol)}</select></div>
+            <div><label>ستون کد منو (اختیاری)</label><select id="menu-col-code">${renderColOpts(sd.menuCols, sd.menuMap.codeCol)}</select></div>
+          </div>
+          ${renderPreviewTable(sd.menuPreview)}
+          ` : ''}
+        </div>
+
+        <div style="margin-top:14px;">
+          <button class="btn" onclick="importSsoDb()">ایمپورت سامانه‌ها و منوها به دستیار هوشمند</button>
+        </div>
+        ` : ''}
+
+        ${state.ssoSyncHistory.length ? `
+        <h4 style="margin-top:18px;">تاریخچه همگام‌سازی و ایمپورت</h4>
+        <div class="table-wrap"><table><thead><tr><th>ردیف</th><th>زمان (شمسی)</th><th>منبع / اسکیما</th><th>تعداد رکوردهای ایمپورت‌شده</th><th>وضعیت</th></tr></thead>
+        <tbody>${state.ssoSyncHistory.map((h, i) => `<tr><td><span class="row-num">${i + 1}</span></td><td>${formatJalaliDateTime(h.syncedAt || h.timestamp)}</td><td><code>${escapeAttr(h.source || h.schema || 'public')}</code></td><td>${h.records ?? ((h.importedApps || 0) + (h.importedMenus || 0))}</td><td><span class="badge badge-ok">موفق</span></td></tr>`).join('')}</tbody></table></div>
+        ` : ''}
       </div>`;
   }
   if (state.tab === 'rag') {
@@ -1121,8 +1247,112 @@ window.publishDoc = async (id, isPublic) => {
   await loadTabData('documents');
 };
 window.saveSsoApi = async () => {
-  await api('/sso/api-config', { method: 'PUT', body: JSON.stringify({ baseUrl: document.getElementById('sso-url').value, authMethod: 'OIDC', endpoints: { tokenValidation: document.getElementById('sso-val').value, jwks: document.getElementById('sso-jwks').value } }) });
-  state.statusMsg = 'تنظیمات SSO ذخیره شد.'; render();
+  state.ssoApi = {
+    baseUrl: document.getElementById('sso-url').value,
+    tokenValidation: document.getElementById('sso-val').value,
+    jwks: document.getElementById('sso-jwks').value,
+  };
+  await api('/sso/api-config', { method: 'PUT', body: JSON.stringify({ baseUrl: state.ssoApi.baseUrl, authMethod: 'OIDC', endpoints: { tokenValidation: state.ssoApi.tokenValidation, jwks: state.ssoApi.jwks } }) });
+  state.statusMsg = 'تنظیمات SSO API ذخیره شد.'; render();
+};
+function syncSsoDbFromDom() {
+  const eng = document.getElementById('ssodb-engine');
+  if (eng) {
+    state.ssoDb.engine = eng.value;
+    state.ssoDb.host = document.getElementById('ssodb-host').value;
+    state.ssoDb.port = Number(document.getElementById('ssodb-port').value) || 5432;
+    state.ssoDb.database = document.getElementById('ssodb-name').value;
+    state.ssoDb.username = document.getElementById('ssodb-user').value;
+    state.ssoDb.password = document.getElementById('ssodb-pass').value;
+  }
+  const sysT = document.getElementById('ssodb-systable');
+  if (sysT) state.ssoDb.sysTable = sysT.value;
+  const menuT = document.getElementById('ssodb-menutable');
+  if (menuT) state.ssoDb.menuTable = menuT.value;
+  const scCode = document.getElementById('sys-col-code');
+  if (scCode) state.ssoDb.sysMap = { codeCol: scCode.value, nameCol: document.getElementById('sys-col-name').value, urlCol: document.getElementById('sys-col-url').value };
+  const mcTitle = document.getElementById('menu-col-title');
+  if (mcTitle) state.ssoDb.menuMap = { titleCol: mcTitle.value, routeCol: document.getElementById('menu-col-route').value, appCol: document.getElementById('menu-col-app').value, codeCol: document.getElementById('menu-col-code').value };
+  return {
+    engine: state.ssoDb.engine,
+    host: state.ssoDb.host,
+    port: state.ssoDb.port,
+    database: state.ssoDb.database,
+    username: state.ssoDb.username,
+    password: state.ssoDb.password,
+  };
+}
+window.testSsoDb = async () => {
+  state.statusMsg = ''; state.errorMsg = '';
+  try {
+    const r = await api('/sso/db-config/test', { method: 'POST', body: JSON.stringify(syncSsoDbFromDom()) });
+    if (r.success) state.statusMsg = `اتصال به دیتابیس SSO برقرار شد (${r.latencyMs}ms)`;
+    else state.errorMsg = `خطا: ${r.error}`;
+  } catch (e) { state.errorMsg = e.message; }
+  render();
+};
+window.discoverSsoDb = async (schemaOverride) => {
+  state.statusMsg = ''; state.errorMsg = '';
+  const cfg = syncSsoDbFromDom();
+  try {
+    const res = await api('/sso/db-config/discover', { method: 'POST', body: JSON.stringify({ ...cfg, schema: schemaOverride || state.ssoDb.activeSchema }) });
+    state.ssoDb.schemas = res.schemas || [];
+    state.ssoDb.activeSchema = res.activeSchema || 'public';
+    state.ssoDb.tables = res.tables || [];
+    if (!state.ssoDb.sysTable && state.ssoDb.tables.some((t) => t.name === 'tb_system')) state.ssoDb.sysTable = 'tb_system';
+    if (!state.ssoDb.menuTable && state.ssoDb.tables.some((t) => t.name === 'tb_system_menu')) state.ssoDb.menuTable = 'tb_system_menu';
+    state.statusMsg = `${state.ssoDb.tables.length} جدول در اسکیمای ${state.ssoDb.activeSchema} یافت شد.`;
+  } catch (e) { state.errorMsg = e.message; }
+  render();
+};
+window.inspectSsoTable = async (kind) => {
+  state.statusMsg = ''; state.errorMsg = '';
+  const cfg = syncSsoDbFromDom();
+  const table = kind === 'sys' ? state.ssoDb.sysTable : state.ssoDb.menuTable;
+  if (!table) { state.errorMsg = 'لطفاً ابتدا یک جدول انتخاب کنید.'; render(); return; }
+  try {
+    const res = await api('/sso/db-config/columns', { method: 'POST', body: JSON.stringify({ ...cfg, schema: state.ssoDb.activeSchema, table }) });
+    const cols = res.columns || [];
+    const pick = (candidates) => candidates.find((c) => cols.some((col) => col.name === c)) || '';
+    if (kind === 'sys') {
+      state.ssoDb.sysCols = cols;
+      state.ssoDb.sysPreview = res.previewRows || [];
+      state.ssoDb.sysMap = {
+        codeCol: pick(['system_id', 'code', 'id']),
+        nameCol: pick(['system_name', 'name', 'title']),
+        urlCol: pick(['system_root_url', 'system_home_url', 'base_url', 'url']),
+      };
+    } else {
+      state.ssoDb.menuCols = cols;
+      state.ssoDb.menuPreview = res.previewRows || [];
+      state.ssoDb.menuMap = {
+        titleCol: pick(['title', 'menu_title', 'name']),
+        routeCol: pick(['link', 'route', 'url', 'path']),
+        appCol: pick(['system_id', 'application_code', 'app_code']),
+        codeCol: pick(['english_name', 'code', 'id']),
+      };
+    }
+    state.statusMsg = `ستون‌ها و پیش‌نمایش جدول «${table}» بارگذاری شد.`;
+  } catch (e) { state.errorMsg = e.message; }
+  render();
+};
+window.importSsoDb = async () => {
+  state.statusMsg = ''; state.errorMsg = '';
+  const cfg = syncSsoDbFromDom();
+  try {
+    const res = await api('/sso/db-config/import', {
+      method: 'POST',
+      body: JSON.stringify({
+        config: cfg,
+        schema: state.ssoDb.activeSchema,
+        systemsMapping: state.ssoDb.sysTable ? { table: state.ssoDb.sysTable, ...state.ssoDb.sysMap } : undefined,
+        menusMapping: state.ssoDb.menuTable ? { table: state.ssoDb.menuTable, ...state.ssoDb.menuMap } : undefined,
+      }),
+    });
+    state.ssoSyncHistory = await api('/sso/sync/history').catch(() => state.ssoSyncHistory);
+    state.statusMsg = `ایمپورت با موفقیت انجام شد: ${res.importedApps} سامانه و ${res.importedMenus} منو به دستیار هوشمند اضافه شدند.`;
+  } catch (e) { state.errorMsg = e.message; }
+  render();
 };
 window.saveRag = async () => {
   await api('/admin/rag-config', { method: 'PUT', body: JSON.stringify({ topK: Number(document.getElementById('rag-topk').value), denseWeight: Number(document.getElementById('rag-dw').value) }) });
