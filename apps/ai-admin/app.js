@@ -318,6 +318,34 @@ async function api(path, opts = {}) {
   return data;
 }
 
+const AI_BRAND_SVG = `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+  <path d="M12 2L19.5 6.2V14.8L12 19L4.5 14.8V6.2L12 2Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+  <path d="M12 6.5L13.7 10.3L17.5 12L13.7 13.7L12 17.5L10.3 13.7L6.5 12L10.3 10.3L12 6.5Z" fill="currentColor"/>
+</svg>`;
+
+function getAppNameMap() {
+  const map = new Map([
+    ['HOZOORINO', 'حضورینو'],
+    ['GLOBAL', 'عمومی (همه سامانه‌ها)'],
+  ]);
+  for (const a of state.apps || []) {
+    if (a?.code && a?.name) map.set(a.code, a.name);
+  }
+  return map;
+}
+
+function formatAppLabel(code) {
+  if (!code) return '—';
+  const name = getAppNameMap().get(code);
+  return name ? `${name} (${code})` : code;
+}
+
+function getAppOptions() {
+  return ['HOZOORINO', 'GLOBAL', ...(state.apps || []).map((a) => a.code)].filter(
+    (v, i, arr) => v && arr.indexOf(v) === i,
+  );
+}
+
 async function init() {
   try {
     state.setup = await api('/setup/status');
@@ -418,7 +446,7 @@ function renderSetupWizard() {
       <div class="card wizard-card">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px;flex-wrap:wrap;">
           <div style="display:flex;align-items:center;gap:12px;">
-            <div class="brand-icon">🤖</div>
+            <div class="brand-icon">${AI_BRAND_SVG}</div>
             <div>
               <h2 style="margin:0;font-size:18px;">راه‌اندازی اولیه پلتفرم دستیار هوشمند سازمانی</h2>
               <span style="font-size:12px;color:#64748b;">پیکربندی آفلاین هسته هویتی، پایگاه‌داده عملیاتی و مدیر ارشد سیستم</span>
@@ -488,7 +516,7 @@ function renderLogin() {
     <div class="auth-shell">
       <div class="card login-card">
         <div style="text-align:center;margin-bottom:18px;">
-          <div class="brand-icon" style="margin:0 auto 10px;">🤖</div>
+          <div class="brand-icon" style="margin:0 auto 10px;">${AI_BRAND_SVG}</div>
           <h2 style="margin:0;">ورود به پنل مدیریت دستیار هوشمند</h2>
           <span style="font-size:12px;color:#64748b;">مدیریت متمرکز، امنیت، اسناد و پایش سازمانی</span>
         </div>
@@ -993,15 +1021,15 @@ function renderBody() {
   }
   if (state.tab === 'faq-topics') {
     const et = state.editingTopic;
-    const appOpts = ['HOZOORINO', 'GLOBAL', ...(state.apps || []).map((a) => a.code)].filter((v, i, arr) => v && arr.indexOf(v) === i);
-    const pg = paginateGrid(state.faqTopics, 'faq-topics', (t) => t.updatedAt, (t) => `${t.applicationCode} ${t.title} ${t.description}`);
+    const appOpts = getAppOptions();
+    const pg = paginateGrid(state.faqTopics, 'faq-topics', (t) => t.updatedAt, (t) => `${formatAppLabel(t.applicationCode)} ${t.title} ${t.description}`);
     return `
       <div class="card">
         <h3>${et ? 'ویرایش موضوع' : 'ثبت موضوع جدید برای هر سامانه'}</h3>
         <div class="grid">
-          <div><label>کد سامانه</label>
+          <div><label>سامانه</label>
             <select id="ft-app">
-              ${appOpts.map((c) => `<option value="${escapeAttr(c)}" ${(et?.applicationCode || 'HOZOORINO') === c ? 'selected' : ''}>${c}</option>`).join('')}
+              ${appOpts.map((c) => `<option value="${escapeAttr(c)}" ${(et?.applicationCode || 'HOZOORINO') === c ? 'selected' : ''}>${escapeAttr(formatAppLabel(c))}</option>`).join('')}
             </select>
           </div>
           <div><label>عنوان موضوع</label><input id="ft-title" value="${escapeAttr(et?.title || '')}" placeholder="مثلاً: تردد و حضور و غیاب" /></div>
@@ -1016,11 +1044,11 @@ function renderBody() {
         <button class="btn" onclick="saveFaqTopic()">${et ? 'ذخیره تغییرات موضوع' : 'ثبت موضوع جدید'}</button>
         ${et ? `<button class="btn secondary" onclick="cancelEditFaqTopic()">انصراف از ویرایش</button>` : ''}
 
-        ${renderGridToolbar('faq-topics', { searchPlaceholder: 'جستجو بر اساس سامانه یا عنوان موضوع...' })}
+        ${renderGridToolbar('faq-topics', { searchPlaceholder: 'جستجو بر اساس نام یا کد سامانه یا عنوان موضوع...' })}
         <div class="table-wrap"><table><thead><tr><th>ردیف</th><th>سامانه</th><th>عنوان موضوع</th><th>توضیحات</th><th>وضعیت</th><th>آخرین بروزرسانی</th><th>عملیات</th></tr></thead>
         <tbody>${pg.rows.map((t, i) => `<tr>
           <td><span class="row-num">${pg.start + i + 1}</span></td>
-          <td><code>${t.applicationCode}</code></td>
+          <td><span class="badge badge-info">${escapeAttr(formatAppLabel(t.applicationCode))}</span></td>
           <td><b>${escapeAttr(t.title)}</b></td>
           <td>${escapeAttr(t.description || '—')}</td>
           <td><span class="badge ${t.isActive ? 'badge-ok' : 'badge-warn'}">${t.isActive ? 'فعال' : 'غیرفعال'}</span></td>
@@ -1036,24 +1064,24 @@ function renderBody() {
   }
   if (state.tab === 'faq-items') {
     const ef = state.editingFaq;
-    const appOpts = ['HOZOORINO', 'GLOBAL', ...(state.apps || []).map((a) => a.code)].filter((v, i, arr) => v && arr.indexOf(v) === i);
+    const appOpts = getAppOptions();
     const selectedApp = ef?.applicationCode || 'HOZOORINO';
     const topicOpts = (state.faqTopics || []).filter((t) => t.applicationCode === selectedApp || t.applicationCode === 'GLOBAL' || !selectedApp);
     const topicTitleById = new Map((state.faqTopics || []).map((t) => [t.id, t.title]));
-    const pg = paginateGrid(state.faqItems, 'faq-items', (q) => q.updatedAt, (q) => `${q.applicationCode} ${topicTitleById.get(q.topicId) || ''} ${q.question} ${q.answer} ${(q.keywords || []).join(' ')}`);
+    const pg = paginateGrid(state.faqItems, 'faq-items', (q) => q.updatedAt, (q) => `${formatAppLabel(q.applicationCode)} ${topicTitleById.get(q.topicId) || ''} ${q.question} ${q.answer} ${(q.keywords || []).join(' ')}`);
     return `
       <div class="card">
         <h3>${ef ? 'ویرایش سوال متداول' : 'ثبت سوال و جواب متداول جدید'}</h3>
         <div class="grid">
           <div><label>سامانه</label>
             <select id="fi-app" onchange="onFaqAppChange()">
-              ${appOpts.map((c) => `<option value="${escapeAttr(c)}" ${selectedApp === c ? 'selected' : ''}>${c}</option>`).join('')}
+              ${appOpts.map((c) => `<option value="${escapeAttr(c)}" ${selectedApp === c ? 'selected' : ''}>${escapeAttr(formatAppLabel(c))}</option>`).join('')}
             </select>
           </div>
           <div><label>موضوع</label>
             <select id="fi-topic">
               <option value="">-- بدون موضوع خاص --</option>
-              ${topicOpts.map((t) => `<option value="${escapeAttr(t.id)}" ${ef?.topicId === t.id ? 'selected' : ''}>${escapeAttr(t.title)} (${t.applicationCode})</option>`).join('')}
+              ${topicOpts.map((t) => `<option value="${escapeAttr(t.id)}" ${ef?.topicId === t.id ? 'selected' : ''}>${escapeAttr(t.title)} — ${escapeAttr(formatAppLabel(t.applicationCode))}</option>`).join('')}
             </select>
           </div>
           <div><label>کلیدواژه‌ها (با ویرگول جدا کنید)</label><input id="fi-keywords" value="${escapeAttr((ef?.keywords || []).join('، '))}" placeholder="تردد، ورود، خروج" /></div>
@@ -1071,11 +1099,11 @@ function renderBody() {
         <button class="btn" onclick="saveFaqItem()">${ef ? 'ذخیره تغییرات سوال' : 'ثبت سوال متداول'}</button>
         ${ef ? `<button class="btn secondary" onclick="cancelEditFaqItem()">انصراف از ویرایش</button>` : ''}
 
-        ${renderGridToolbar('faq-items', { searchPlaceholder: 'جستجو در سوالات، پاسخ‌ها یا کلیدواژه‌ها...' })}
+        ${renderGridToolbar('faq-items', { searchPlaceholder: 'جستجو در نام/کد سامانه، سوالات، پاسخ‌ها یا کلیدواژه‌ها...' })}
         <div class="table-wrap"><table><thead><tr><th>ردیف</th><th>سامانه</th><th>موضوع</th><th>سوال</th><th>پاسخ</th><th>وضعیت</th><th>عملیات</th></tr></thead>
         <tbody>${pg.rows.map((q, i) => `<tr>
           <td><span class="row-num">${pg.start + i + 1}</span></td>
-          <td><code>${q.applicationCode}</code></td>
+          <td><span class="badge badge-info">${escapeAttr(formatAppLabel(q.applicationCode))}</span></td>
           <td>${escapeAttr(topicTitleById.get(q.topicId) || 'عمومی')}</td>
           <td><b>${escapeAttr(q.question)}</b></td>
           <td style="max-width:300px;">${escapeAttr(q.answer)}</td>
@@ -1208,7 +1236,7 @@ function render() {
     <div class="layout">
       <aside data-tour="sidebar">
         <div class="brand">
-          <div class="brand-icon">🤖</div>
+          <div class="brand-icon">${AI_BRAND_SVG}</div>
           <div>
             <div class="brand-title">دستیار هوشمند سازمانی</div>
             <div class="brand-sub">کنسول مدیریت مرکزی (آفلاین)</div>
