@@ -530,19 +530,74 @@ function renderLogin() {
   `;
 }
 
+function navIcon(name) {
+  const paths = {
+    dashboard: '<rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/>',
+    orgs: '<path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/><path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/><path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/><path d="M10 6h4"/><path d="M10 10h4"/><path d="M10 14h4"/><path d="M10 18h4"/>',
+    iam: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+    sso: '<rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+    registry: '<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>',
+    public: '<circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>',
+    documents: '<path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/>',
+    conversations: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+    resources: '<path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/>',
+    'agents-kg': '<rect width="16" height="12" x="4" y="8" rx="2"/><path d="M12 2v6"/><circle cx="12" cy="2" r="1"/><path d="M9 14h.01"/><path d="M15 14h.01"/>',
+    governance: '<path d="m12 3 7 4v5c0 5-3.5 7.5-7 9-3.5-1.5-7-4-7-9V7l7-4z"/><path d="m9 12 2 2 4-4"/>',
+    'mongo-security': '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/>',
+    'doc-storage': '<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/>',
+    'backup-restore': '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/>',
+    rag: '<path d="M12 2a4 4 0 0 0-4 4v2H6a2 2 0 0 0-2 2v4a2 2 0 0 0 2 2h2v2a4 4 0 0 0 8 0v-2h2a2 2 0 0 0 2-2v-4a2 2 0 0 0-2-2h-2V6a4 4 0 0 0-4-4Z"/>',
+    'faq-topics': '<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>',
+    'faq-items': '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" x2="12.01" y1="17" y2="17"/>',
+    audit: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M16 13H8"/><path d="M16 17H8"/><path d="M10 9H8"/>',
+  };
+  return `<svg class="svg-ic" viewBox="0 0 24 24">${paths[name] || paths.dashboard}</svg>`;
+}
+
 function renderBody() {
   if (state.tab === 'dashboard') {
     const d = state.dashboard;
+    const identityLabel = d.identityMode === 'STANDALONE' ? 'مستقل (Standalone)' : d.identityMode === 'SSO_INTEGRATED' ? 'متصل به SSO' : (d.identityMode || '-');
     return `
       <div class="card" data-tour="dashboard-kpis">
-        <h3>نمای کلی سیستم</h3>
+        <h3>${navIcon('dashboard')} نمای کلی پلتفرم دستیار هوشمند سازمانی</h3>
         <div class="grid">
-          <div class="stat"><span>حالت هویتی</span><b>${d.identityMode === 'STANDALONE' ? 'مستقل' : d.identityMode === 'SSO_INTEGRATED' ? 'متصل به SSO' : (d.identityMode || '-')}</b></div>
-          <div class="stat"><span>موتور دیتابیس</span><b>${d.databaseEngine || '-'}</b></div>
+          <div class="stat"><span>حالت هویتی</span><b>${identityLabel}</b></div>
+          <div class="stat"><span>موتور پایگاه‌داده</span><b>${d.databaseEngine || '-'}</b></div>
           <div class="stat"><span>کاربران ثبت‌شده</span><b>${d.usersCount ?? 0}</b></div>
-          <div class="stat"><span>سامانه‌ها</span><b>${d.applicationsCount ?? 0}</b></div>
+          <div class="stat"><span>سامانه‌های متصل</span><b>${d.applicationsCount ?? 0}</b></div>
           <div class="stat"><span>اسناد سازمانی</span><b>${d.documentsCount ?? 0}</b></div>
-          <div class="stat"><span>دسترسی عمومی</span><b>${d.publicAccessEnabled ? 'فعال' : 'غیرفعال'}</b></div>
+          <div class="stat"><span>دسترسی عمومی (مهمان)</span><b><span class="badge ${d.publicAccessEnabled ? 'badge-ok' : 'badge-warn'}">${d.publicAccessEnabled ? 'فعال' : 'غیرفعال'}</span></b></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>${navIcon('registry')} دسترسی سریع به بخش‌های کلیدی</h3>
+        <div class="quick-grid">
+          <button class="quick-card" onclick="switchTab('iam')">
+            <div class="quick-card__icon">${navIcon('iam')}</div>
+            <div><div class="quick-card__title">کاربران، نقش‌ها و دسترسی</div><div class="quick-card__desc">مدیریت کاربران، نقش‌های سازمانی و مجوزهای دسترسی</div></div>
+          </button>
+          <button class="quick-card" onclick="switchTab('registry')">
+            <div class="quick-card__icon">${navIcon('registry')}</div>
+            <div><div class="quick-card__title">سامانه‌ها و منوها</div><div class="quick-card__desc">ثبت و همگام‌سازی سامانه‌ها و مسیرهای ناوبری هوشمند</div></div>
+          </button>
+          <button class="quick-card" onclick="switchTab('documents')">
+            <div class="quick-card__icon">${navIcon('documents')}</div>
+            <div><div class="quick-card__title">مدیریت اسناد و دانش</div><div class="quick-card__desc">بارگذاری، OCR، تایید، طبقه‌بندی و انتشار اسناد</div></div>
+          </button>
+          <button class="quick-card" onclick="switchTab('conversations')">
+            <div class="quick-card__icon">${navIcon('conversations')}</div>
+            <div><div class="quick-card__title">تاریخچه مکالمات (MongoDB)</div><div class="quick-card__desc">جستجو، بازبینی، سیاست نگهداری و پاک‌سازی مکالمات</div></div>
+          </button>
+          <button class="quick-card" onclick="switchTab('resources')">
+            <div class="quick-card__icon">${navIcon('resources')}</div>
+            <div><div class="quick-card__title">مدیریت رم و AI Gateway</div><div class="quick-card__desc">تنظیم آستانه حافظه، پروفایل منابع و Hot Reload مدل‌ها</div></div>
+          </button>
+          <button class="quick-card" onclick="switchTab('backup-restore')">
+            <div class="quick-card__icon">${navIcon('backup-restore')}</div>
+            <div><div class="quick-card__title">پشتیبان‌گیری و بازیابی</div><div class="quick-card__desc">تهیه نسخه پشتیبان رمزنگاری‌شده و بازیابی کنترل‌شده</div></div>
+          </button>
         </div>
       </div>`;
   }
@@ -1211,27 +1266,49 @@ function render() {
     root.innerHTML = renderLogin();
     return;
   }
-  const tabs = [
-    ['dashboard', '📊 نمای کلی'],
-    ['orgs', '🏢 سازمان‌ها (Multi-Tenant)'],
-    ['iam', '👥 کاربران و نقش‌ها'],
-    ['sso', '🔐 تنظیمات SSO'],
-    ['registry', '🧩 سامانه‌ها و منوها'],
-    ['public', '🌐 دسترسی عمومی (مهمان)'],
-    ['documents', '📄 مدیریت اسناد'],
-    ['conversations', '💬 مدیریت مکالمات و چت'],
-    ['resources', '⚡ مدیریت رم و AI Gateway'],
-    ['agents-kg', '🤖 عامل‌ها، ابزارها و گراف دانش'],
-    ['governance', '⚖️ حاکمیت، ارزیابی و رصد'],
-    ['mongo-security', '🛡️ امنیت و شبکه MongoDB'],
-    ['doc-storage', '💾 فضای ذخیره‌سازی اسناد'],
-    ['backup-restore', '🗄️ پشتیبان‌گیری و بازیابی'],
-    ['rag', '🧠 تنظیمات RAG و مدل‌ها'],
-    ['faq-topics', '📂 مدیریت موضوعات (FAQ)'],
-    ['faq-items', '❓ مدیریت سوالات متداول'],
-    ['audit', '📜 گزارش‌های ممیزی'],
+  const navGroups = [
+    {
+      title: 'هسته و هویت',
+      items: [
+        ['dashboard', 'نمای کلی'],
+        ['orgs', 'سازمان‌ها (Multi-Tenant)'],
+        ['iam', 'کاربران و نقش‌ها'],
+        ['sso', 'تنظیمات SSO'],
+      ],
+    },
+    {
+      title: 'سامانه‌ها و دانش',
+      items: [
+        ['registry', 'سامانه‌ها و منوها'],
+        ['public', 'دسترسی عمومی (مهمان)'],
+        ['documents', 'مدیریت اسناد'],
+        ['faq-topics', 'موضوعات (FAQ)'],
+        ['faq-items', 'سوالات متداول'],
+      ],
+    },
+    {
+      title: 'هوش مصنوعی و گفتگو',
+      items: [
+        ['conversations', 'مدیریت مکالمات و چت'],
+        ['resources', 'مدیریت رم و AI Gateway'],
+        ['agents-kg', 'عامل‌ها، ابزارها و گراف دانش'],
+        ['rag', 'تنظیمات RAG و مدل‌ها'],
+        ['governance', 'حاکمیت، ارزیابی و رصد'],
+      ],
+    },
+    {
+      title: 'امنیت، فضا و پایش',
+      items: [
+        ['mongo-security', 'امنیت و شبکه MongoDB'],
+        ['doc-storage', 'فضای ذخیره‌سازی اسناد'],
+        ['backup-restore', 'پشتیبان‌گیری و بازیابی'],
+        ['audit', 'گزارش‌های ممیزی'],
+      ],
+    },
   ];
-  const activeTab = tabs.find(([id]) => id === state.tab);
+  const allTabs = navGroups.flatMap((g) => g.items);
+  const activeTab = allTabs.find(([id]) => id === state.tab);
+  const navQuery = (state.navSearch || '').trim();
   root.innerHTML = `
     <div class="layout">
       <aside data-tour="sidebar">
@@ -1242,14 +1319,29 @@ function render() {
             <div class="brand-sub">کنسول مدیریت مرکزی (آفلاین)</div>
           </div>
         </div>
-        ${tabs.map(([id, label]) => `<button data-tour="nav-${id}" class="${state.tab === id ? 'active' : ''}" onclick="switchTab('${id}')">${label}</button>`).join('')}
-        <button style="margin-top:auto;color:#fca5a5" onclick="logout()">🚪 خروج از حساب</button>
+        <input class="nav-search" type="search" placeholder="جستجو در منوها..." value="${escapeAttr(navQuery)}" oninput="filterSidebar(this.value)" />
+        ${navGroups
+          .map((grp) => {
+            const filtered = grp.items.filter(([, label]) => !navQuery || label.includes(navQuery));
+            if (!filtered.length) return '';
+            return `
+              <div class="nav-group-label">${grp.title}</div>
+              ${filtered
+                .map(
+                  ([id, label]) =>
+                    `<button data-tour="nav-${id}" class="${state.tab === id ? 'active' : ''}" onclick="switchTab('${id}')">${navIcon(id)}<span>${label}</span></button>`,
+                )
+                .join('')}
+            `;
+          })
+          .join('')}
+        <button style="margin-top:auto;color:#fca5a5;border-top:1px solid rgba(255,255,255,0.08);padding-top:12px;" onclick="logout()">خروج از حساب</button>
       </aside>
       <div class="content-wrap">
         <header class="topbar" data-tour="topbar">
-          <div class="topbar-title">${activeTab ? activeTab[1] : 'داشبورد'}</div>
+          <div class="topbar-title">${activeTab ? navIcon(activeTab[0]) : ''} <span>${activeTab ? activeTab[1] : 'داشبورد'}</span></div>
           <div class="topbar-meta">
-            <span class="badge badge-ok">آفلاین و ایمن</span>
+            <span class="badge badge-ok"><span class="pulse-dot"></span> آفلاین و ایمن</span>
             <button class="btn secondary sm" onclick="startAdminTour()">؟ راهنمای تعاملی</button>
             <button class="btn secondary sm" onclick="loadTabData('${state.tab}')">بروزرسانی</button>
           </div>
@@ -1266,6 +1358,16 @@ function render() {
     requestAnimationFrame(positionTourSpotlight);
   }
 }
+
+window.filterSidebar = (val) => {
+  state.navSearch = val;
+  render();
+  const el = document.querySelector('.nav-search');
+  if (el) {
+    el.focus();
+    el.setSelectionRange(val.length, val.length);
+  }
+};
 
 window.switchTab = (t) => { state.tab = t; state.statusMsg = ''; loadTabData(t); };
 window.logout = () => { localStorage.removeItem('ai_admin_token'); state.token = ''; render(); };

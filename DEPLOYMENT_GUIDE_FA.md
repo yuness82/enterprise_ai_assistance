@@ -9,30 +9,52 @@
 
 ---
 
-## ۲. آماده‌سازی و انتقال بسته آفلاین (بدون نیاز به اینترنت در سرور مقصد)
+## ۲. آماده‌سازی و نصب ۱۰۰٪ آفلاین (بدون نیاز به اینترنت در سرور مقصد)
 
-در محیط دارای دسترسی (پیش از انتقال به شبکه داخلی سازمان):
+تمام وابستگی‌های آفلاین پروژه در پوشه `offline/` داخل خود پروژه سازمان‌دهی می‌شوند:
+- `offline/images/`: فایل‌های آرشیو تصاویر داکر (`base-images.tar` و `all-enterprise-images.tar`)
+- `offline/wheels/`: پکیج‌های پایتون لینوکسی (`.whl`) برای نصب آفلاین با `pip install --no-index --find-links=/wheels`
+- `offline/npm-cache/`: کش آفلاین پکیج‌های Node.js برای نصب با `npm ci --offline --cache ./offline/npm-cache`
+- `models/`: محل قرارگیری مدل‌های بومی (`llm/*.gguf`، `embeddings/bge-m3`، `reranker/bge-reranker-v2-m3`، `ocr/`)
+
+### ۲.۱ آماده‌سازی پکیج‌ها روی سیستم دارای اینترنت (پیش از انتقال)
+در سیستم لینوکس:
 ```bash
-./scripts/build-offline-bundle.sh ./offline-bundle
+chmod +x scripts/*.sh
+./scripts/prepare-offline-assets.sh
 ```
-این دستور موارد زیر را آماده و با `SHA256SUMS` امضا می‌کند:
-- آرشیو تمام تصاویر داکر (`images/docker-images.tar`)
-- فایل‌های مدل‌های بومی (`models/llm/*.gguf`, `models/embeddings/bge-m3`, `models/reranker/bge-reranker-v2-m3`)
-- فایل‌های `docker-compose.yml`، `.env.example`، تنظیمات `nginx` و اسکریپت‌های نصب/پشتیبان‌گیری
+در سیستم ویندوز (PowerShell):
+```powershell
+.\scripts\prepare-offline-assets.ps1
+```
+این اسکریپت به صورت خودکار:
+1. کش آفلاین `offline/npm-cache/` را از `package-lock.json` پر می‌کند.
+2. پکیج‌های پایتون لینوکس (`manylinux2014_x86_64`, Python 3.12) را در `offline/wheels/` دانلود می‌کند.
+3. تصاویر پایه (`nginx:1.27-alpine`, `node:22-alpine`, `python:3.12-slim`, `postgres:16-alpine`, `redis:7-alpine`, `qdrant/qdrant:v1.12.1`, `mongo:7.0`) و تصاویر بیلدشده تمام سرویس‌های سامانه را در `offline/images/` ذخیره می‌کند.
 
-پس از انتقال پوشه `offline-bundle` به سرور داخلی سازمان:
+> **توجه:** فایل‌های بزرگ مدل‌های هوش مصنوعی (مانند فایل `.gguf` مدل Qwen2.5 و پوشه `bge-m3`) را به صورت جداگانه در مسیر `models/llm/` و `models/embeddings/` قرار دهید.
+
+### ۲.۲ نصب روی سرور کاملاً آفلاین سازمان
+پس از کپی کردن کل پوشه پروژه (همراه با `offline/` و `models/`) به سرور داخلی:
+
+**در لینوکس:**
 ```bash
-cd offline-bundle
 chmod +x scripts/*.sh
 ./scripts/install-offline.sh
 ```
+
+**در ویندوز (PowerShell):**
+```powershell
+.\scripts\install-offline.ps1
+```
+
 یا به صورت دستی:
 ```bash
-docker load -i images/docker-images.tar
-cp config/.env.example .env
-# ویرایش مقادیر JWT_ACCESS_SECRET، MASTER_ENCRYPTION_KEY و رمزهای عبور در .env
+docker load -i offline/images/all-enterprise-images.tar   # یا base-images.tar در صورت بیلد محلی
+cp .env.example .env
+# مقادیر JWT_ACCESS_SECRET، MASTER_ENCRYPTION_KEY و رمزهای عبور را در .env ویرایش کنید
 docker compose config
-docker compose up -d
+docker compose up -d --no-build
 ```
 
 ---
@@ -47,7 +69,7 @@ docker compose logs -f ai-api rag-engine llm-server
 ---
 
 ## ۴. راه‌اندازی اولیه (Initial Setup Wizard)
-پس از اجرای سرویس‌ها، مرورگر را به نشانی `https://ai.internal.local` (یا IP داخلی سرور) باز کنید. ویزارد راه‌اندازی اولیه به صورت خودکار نمایش داده می‌شود:
+پس از اجرای سرویس‌ها، مرورگر را به نشانی `http://localhost` (یا در صورت تنظیم دامنه داخلی و TLS به `https://ai.internal.local`) باز کنید. ویزارد راه‌اندازی اولیه به صورت خودکار نمایش داده می‌شود:
 
 ### حالت الف: اتصال به SSO سازمانی (SSO Integrated Mode)
 1. در گام اول، گزینه **«متصل به SSO سازمانی»** را انتخاب کنید.
@@ -134,7 +156,16 @@ CONVERSATION_STORAGE_FAILURE_POLICY=FAIL_OPEN_WITH_AUDIT
 
 ---
 
-## ۹. عیب‌یابی خطاهای رایج
+## ۹. مدیریت چندسازمانی، منابع رم (RAM) و پایگاه دانش FAQ
+پس از ورود به کنسول مدیریت، تمام ماژول‌ها در ۴ گروه در منوی سمت راست قرار دارند:
+- **هسته و هویت**: مدیریت سازمان‌ها (`Multi-Tenant`) با ایزوله‌سازی کامل داده، کاربران و نقش‌ها، و تنظیمات SSO.
+- **سامانه‌ها و دانش**: سامانه‌ها و منوهای ناوبری هوشمند، دسترسی عمومی (مهمان)، اسناد و مدیریت موضوعات و سوالات متداول (`FAQ`).
+- **هوش مصنوعی و گفتگو**: مدیریت رم قابل پیکربندی (`LOW_RESOURCE` / `BALANCED` / `HIGH_THROUGHPUT` یا مقادیر دلخواه)، بارگذاری داغ مدل‌ها (`Hot Reload`)، عامل‌ها/ابزارهای MCP، گراف دانش و حاکمیت ارزیابی.
+- **امنیت، فضا و پایش**: امنیت شبکه MongoDB، مرورگر بصری فضای ذخیره‌سازی اسناد، پشتیبان‌گیری/بازیابی و گزارش‌های ممیزی.
+
+---
+
+## ۱۰. عیب‌یابی خطاهای رایج
 - **خطای 503 از `llm-server`**: صف پردازش هم‌زمان LLM پر شده است؛ مقدار `LLM_MAX_CONCURRENT` را متناسب با رم و CPU در `.env` تنظیم کنید.
 - **خطای اتصال به دیتابیس خارجی SSO**: فایروال شبکه داخلی و دسترسی Read-Only کاربر دیتابیس را بررسی کنید.
 - **خطای 503 هنگام ثبت مکالمه (`FAIL_CLOSED`)**: سلامت کانتینر `ai-mongodb` را با `docker compose logs ai-mongodb` بررسی کنید و فضای دیسک حجم `mongo_data` را کنترل نمایید.

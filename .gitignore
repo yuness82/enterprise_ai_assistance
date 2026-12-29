@@ -15,3 +15,7 @@ tmp/
 logs/
 *.tar
 *.tar.gz
+offline/images/*.tar
+offline/wheels/*.whl
+offline/npm-cache/
+offline/SHA256SUMS

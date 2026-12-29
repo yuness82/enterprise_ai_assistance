@@ -1,9 +1,12 @@
 FROM node:22-alpine AS builder
 WORKDIR /app
-COPY package.json tsconfig.base.json ./
+COPY package.json package-lock.json tsconfig.base.json ./
 COPY packages/shared-types ./packages/shared-types
 COPY services/sso-adapter ./services/sso-adapter
-RUN npm ci --ignore-scripts && npm run build --workspace=packages/shared-types && npm run build --workspace=services/sso-adapter
+COPY offline/npm-cache ./offline/npm-cache
+RUN npm ci --offline --cache ./offline/npm-cache --ignore-scripts \
+  && npm run build --workspace=packages/shared-types \
+  && npm run build --workspace=services/sso-adapter
 
 FROM node:22-alpine
 WORKDIR /app
