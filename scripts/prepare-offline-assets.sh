@@ -8,10 +8,13 @@ echo "[1/4] Populating offline npm cache..."
 npm ci --cache ./offline/npm-cache --ignore-scripts
 
 echo "[2/4] Downloading Linux x86_64 Python 3.12 wheels..."
-python3 -m pip download --dest offline/wheels \
-  --platform manylinux2014_x86_64 --python-version 312 --only-binary=:all: \
+python3 -m pip download --retries 10 --timeout 120 --dest offline/wheels \
+  --extra-index-url https://download.pytorch.org/whl/cpu \
+  --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu \
   -r services/rag-engine/requirements.txt \
-  -r services/document-worker/requirements.txt || true
+  -r services/document-worker/requirements.txt \
+  -r services/embedding-server/requirements.txt \
+  -r services/llm-server/requirements.txt || true
 
 echo "[3/4] Pulling & saving base + infrastructure Docker images..."
 BASE_IMAGES=(
