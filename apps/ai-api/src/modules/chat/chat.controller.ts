@@ -11,9 +11,11 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import type { Response } from 'express';
+import * as fs from 'fs';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import {
   ChatResponsePayload,
+  DocumentStatus,
   PrincipalType,
   ResolvedPrincipal,
   WidgetContextHint,
@@ -116,8 +118,22 @@ export class ChatController {
     }
 
     if (ragUnavailable) {
+      const docHits = this.findMatchingAuthorizedDocs(safeMessage, scope, req.principal);
       if (matchedFaqs.length > 0) {
         answer = matchedFaqs[0].answer;
+      } else if (docHits.length > 0) {
+        answer = docHits.map((d) => `بر اساس سند «${d.title}»:\n${d.excerpt}`).join('\n\n');
+        citations = [
+          ...docHits.map((d) => ({
+            documentId: d.documentId,
+            title: d.title,
+            version: d.version,
+            section: 'متن سند سازمانی',
+            excerpt: d.excerpt.slice(0, 180),
+            score: d.score,
+          })),
+          ...citations,
+        ];
       } else if (navSuggestions.length > 0) {
         answer = `برای این موضوع می‌توانید به مسیر «${navSuggestions[0].title}» (${navSuggestions[0].route}) مراجعه کنید.`;
       } else {
@@ -152,7 +168,7 @@ export class ChatController {
       intent: 'CHAT_QA',
       modelId: route.selectedModel.name,
       latencyMs: durationMs,
-      outcome: ragUnavailable && matchedFaqs.length === 0 && navSuggestions.length === 0 ? 'ERROR' : 'SUCCESS',
+      outcome: ragUnavailable && matchedFaqs.length === 0 && navSuggestions.length === 0 && citations.length === 0 ? 'ERROR' : 'SUCCESS',
     });
     const appMeta = this.state.applications.get(appCode);
     const persisted = await this.conversationStorage.persistExchange({
@@ -268,8 +284,22 @@ export class ChatController {
     }
 
     if (ragUnavailable) {
+      const docHits = this.findMatchingAuthorizedDocs(safeMessage, scope, req.principal);
       if (matchedFaqs.length > 0) {
         answer = matchedFaqs[0].answer;
+      } else if (docHits.length > 0) {
+        answer = docHits.map((d) => `بر اساس سند «${d.title}»:\n${d.excerpt}`).join('\n\n');
+        citations = [
+          ...docHits.map((d) => ({
+            documentId: d.documentId,
+            title: d.title,
+            version: d.version,
+            section: 'متن سند سازمانی',
+            excerpt: d.excerpt.slice(0, 180),
+            score: d.score,
+          })),
+          ...citations,
+        ];
       } else if (navSuggestions.length > 0) {
         answer = `برای این موضوع می‌توانید به مسیر «${navSuggestions[0].title}» (${navSuggestions[0].route}) مراجعه کنید.`;
       } else {
@@ -311,7 +341,7 @@ export class ChatController {
       intent: 'CHAT_QA',
       modelId: route.selectedModel.name,
       latencyMs: durationMs,
-      outcome: ragUnavailable && matchedFaqs.length === 0 && navSuggestions.length === 0 ? 'ERROR' : 'SUCCESS',
+      outcome: ragUnavailable && matchedFaqs.length === 0 && navSuggestions.length === 0 && citations.length === 0 ? 'ERROR' : 'SUCCESS',
     });
     const appMeta = this.state.applications.get(appCode);
     const persisted = await this.conversationStorage.persistExchange({
@@ -373,5 +403,58 @@ export class ChatController {
       throw new ForbiddenException('دسترسی به مکالمه کاربر دیگر مجاز نیست');
     }
     return conv.messages;
+  }
+
+  private findMatchingAuthorizedDocs(
+    query: string,
+    scope: ReturnType<AuthorizationService['computeRetrievalScope']>,
+    principal: ResolvedPrincipal,
+  ): Array<{ documentId: string; title: string; version: number; excerpt: string; score: number }> {
+    const q = (query || '').trim().toLowerCase();
+    if (!q) return [];
+    const words = q.split(/[\s،,؟?.!]+/).filter((w) => w.length >= 2);
+    const isSuper = principal.roles.includes('SUPER_ADMIN');
+    const results: Array<{ documentId: string; title: string; version: number; excerpt: string; score: number }> = [];
+
+    for (const doc of this.state.documents.values()) {
+      if (doc.status !== DocumentStatus.PUBLISHED) continue;
+      if (!isSuper && doc.organizationId !== scope.organizationId) continue;
+      if (scope.publicOnly && !doc.isPublic) continue;
+      if (!scope.allowedClassifications.includes(doc.classification)) continue;
+      if (
+        doc.applicationCode !== 'GLOBAL' &&
+        !scope.allowedApplicationCodes.includes(doc.applicationCode) &&
+        !principal.allowedApplications.includes('*')
+      ) {
+        continue;
+      }
+
+      let content = '';
+      try {
+        if (doc.filePath && fs.existsSync(doc.filePath) && /\.(txt|md|csv|json|html?)$/i.test(doc.filePath)) {
+          content = fs.readFileSync(doc.filePath, 'utf8');
+        }
+      } catch {
+        content = '';
+      }
+
+      const haystack = `${doc.title} ${content}`.toLowerCase();
+      let score = 0;
+      if (haystack.includes(q)) score += 10;
+      for (const w of words) {
+        if (haystack.includes(w)) score += 2;
+      }
+      if (score >= 2) {
+        const excerptSource = content.trim() || doc.title;
+        results.push({
+          documentId: doc.id,
+          title: doc.title,
+          version: doc.currentVersion,
+          excerpt: excerptSource.slice(0, 320),
+          score: Math.min(1, Number((score / 12).toFixed(2))),
+        });
+      }
+    }
+    return results.sort((a, b) => b.score - a.score).slice(0, 2);
   }
 }
