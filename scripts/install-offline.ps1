@@ -17,6 +17,9 @@ if (-not (Test-Path ".env")) {
   Write-Host "[2/3] Created .env from .env.example. Please update secrets."
 }
 
-Write-Host "[3/3] Starting Docker Compose..."
-docker compose up -d
+Write-Host "[3/3] Starting Docker Compose (offline, no registry pull)..."
+docker compose up -d --pull never --no-build
+if ($LASTEXITCODE -ne 0) {
+  docker compose up -d --pull never
+}
 Write-Host "Done! Open http://localhost/ in your browser."

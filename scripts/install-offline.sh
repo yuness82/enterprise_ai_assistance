@@ -30,6 +30,6 @@ fi
 
 echo "[4/4] Validating Docker Compose & starting services..."
 docker compose config > /dev/null
-docker compose up -d --no-build || docker compose up -d
+docker compose up -d --pull never --no-build || docker compose up -d --pull never
 
 echo "Installation complete! Open http://localhost/ to run the Persian Initial Setup Wizard."
