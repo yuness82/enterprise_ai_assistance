@@ -160,6 +160,32 @@ export class AgentRuntimeService {
     return agent;
   }
 
+  assignAgentModel(agentId: string, modelId: string, principal: ResolvedPrincipal) {
+    const agent = this.agents.get(agentId);
+    if (!agent) throw new NotFoundException('عامل یافت نشد');
+    if (
+      agent.organizationId !== 'default-org' &&
+      agent.organizationId !== principal.organizationId &&
+      !principal.roles.includes('SUPER_ADMIN')
+    ) {
+      throw new ForbiddenException('دسترسی به ویرایش عامل سازمان دیگر مجاز نیست');
+    }
+    if (!modelId || !modelId.trim()) {
+      throw new BadRequestException('شناسه مدل الزامی است');
+    }
+    agent.assignedModelId = modelId.trim();
+    this.state.recordAudit({
+      actorId: principal.principalId,
+      actorType: principal.principalType,
+      action: 'AGENT_MODEL_ASSIGNED',
+      resourceType: 'AGENT',
+      resourceId: agent.id,
+      status: 'SUCCESS',
+      metadata: { agentName: agent.name, assignedModelId: agent.assignedModelId },
+    });
+    return agent;
+  }
+
   issueDelegation(agentId: string, principal: ResolvedPrincipal, ttlSeconds = 300): AgentDelegation {
     const agent = this.agents.get(agentId);
     if (!agent || !agent.enabled) throw new NotFoundException('عامل یافت نشد یا غیرفعال است');

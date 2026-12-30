@@ -300,6 +300,14 @@ let state = {
   editingFaq: null,
   editingApp: null,
   editingMenu: null,
+  extProvider: {
+    provider: 'OLLAMA',
+    endpointUrl: 'http://127.0.0.1:11434',
+    apiKey: '',
+    discovered: [],
+    reachable: null,
+    error: '',
+  },
 };
 
 async function api(path, opts = {}) {
@@ -423,6 +431,7 @@ async function loadTabData(tab) {
       state.agentsList = await api('/agents');
       state.toolsList = await api('/tools');
       state.workflowsList = await api('/workflows');
+      state.modelsList = await api('/ai-platform/models').catch(() => state.modelsList || []);
     }
     if (tab === 'governance') {
       state.govItems = await api('/governance/items');
@@ -1038,12 +1047,44 @@ function renderBody() {
         <button class="btn" onclick="saveRamPolicy()">ذخیره سیاست رم</button>
       </div>
       <div class="card">
+        <h4>🔌 اتصال به سرویس مدل خارجی (Ollama / LM Studio / API اینترنتی)</h4>
+        <div class="grid">
+          <div><label>نوع سرویس</label>
+            <select id="ext-provider" onchange="onExtProviderChange(this.value)">
+              <option value="OLLAMA" ${state.extProvider.provider === 'OLLAMA' ? 'selected' : ''}>Ollama (محلی/شبکه)</option>
+              <option value="LM_STUDIO" ${state.extProvider.provider === 'LM_STUDIO' ? 'selected' : ''}>LM Studio (محلی/شبکه)</option>
+              <option value="OPENAI_COMPATIBLE" ${state.extProvider.provider === 'OPENAI_COMPATIBLE' ? 'selected' : ''}>API اینترنتی / OpenAI-Compatible</option>
+            </select>
+          </div>
+          <div><label>نشانی سرویس (Endpoint URL)</label><input id="ext-url" dir="ltr" value="${escapeAttr(state.extProvider.endpointUrl)}" placeholder="http://127.0.0.1:11434" /></div>
+          <div><label>کلید API (اختیاری - برای API اینترنتی)</label><input id="ext-key" type="password" dir="ltr" value="${escapeAttr(state.extProvider.apiKey)}" placeholder="sk-..." /></div>
+        </div>
+        <button class="btn" onclick="discoverExternalModels()">🔍 دریافت مدل‌های در دسترس</button>
+        ${state.extProvider.error ? `<div class="warn-box" style="margin-top:10px;">خطا در اتصال: ${escapeAttr(state.extProvider.error)}</div>` : ''}
+        ${state.extProvider.discovered.length ? `
+          <div style="margin-top:12px;">
+            <strong>مدل‌های یافت‌شده در ${escapeAttr(state.extProvider.provider)}:</strong>
+            <div style="display:flex;flex-wrap:wrap;gap:10px;margin:8px 0;">
+              ${state.extProvider.discovered.map((m, idx) => `
+                <label style="display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface-soft);cursor:pointer;">
+                  <input type="checkbox" class="ext-model-chk" value="${escapeAttr(m.id)}" checked />
+                  <span>${escapeAttr(m.name)}${m.details ? ` <small>(${escapeAttr(m.details)})</small>` : ''}</span>
+                </label>
+              `).join('')}
+            </div>
+            <button class="btn" onclick="importExternalModels()">➕ افزودن مدل‌های انتخاب‌شده به لیست مدل‌های عامل‌ها</button>
+          </div>
+        ` : ''}
+      </div>
+      <div class="card">
         <h4>مدل‌های AI و بارگذاری بدون توقف (Hot Reload)</h4>
         <table><thead><tr><th>نام مدل</th><th>ارائه‌دهنده</th><th>نقش</th><th>رم تخمینی</th><th>وضعیت</th><th>عملیات</th></tr></thead>
-        <tbody>${state.modelsList.map((m) => `<tr><td>${m.name}</td><td>${m.provider}</td><td>${m.role}</td><td>${m.estimatedRamGb} GB</td><td>${m.healthState}</td><td><button class="btn sm" onclick="hotReloadModel('${m.id}')">فعال‌سازی (Hot Reload)</button></td></tr>`).join('')}</tbody></table>
+        <tbody>${state.modelsList.map((m) => `<tr><td>${escapeAttr(m.name)}</td><td>${escapeAttr(m.provider)}</td><td>${escapeAttr(m.role)}</td><td>${m.estimatedRamGb} GB</td><td>${escapeAttr(m.healthState)}</td><td><button class="btn sm" onclick="hotReloadModel('${m.id}')">فعال‌سازی (Hot Reload)</button></td></tr>`).join('')}</tbody></table>
       </div>`;
   }
   if (state.tab === 'agents-kg') {
+    const models = state.modelsList || [];
+    const extCount = models.filter((m) => ['OLLAMA', 'LM_STUDIO', 'OPENAI_COMPATIBLE'].includes(m.provider)).length;
     return `
       <div class="card">
         <h3>عامل‌های هوشمند، ابزارها (Tool/MCP) و گراف دانش</h3>
@@ -1053,9 +1094,26 @@ function renderBody() {
           <div class="stat"><span>گره‌های گراف دانش</span><b>${state.kgGraph.nodes.length}</b></div>
           <div class="stat"><span>فرآیندهای گردش‌کار</span><b>${state.workflowsList.length}</b></div>
         </div>
+        ${extCount === 0 ? `<div style="margin:10px 0;padding:10px 14px;border-radius:10px;background:#eff6ff;border:1px solid #bfdbfe;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;font-size:13px;">
+          <span>مدل‌های پیش‌فرض در لیست قابل انتخاب هستند. برای افزودن مدل‌های <b>Ollama</b>، <b>LM Studio</b> یا <b>API اینترنتی</b>، ابتدا سرویس را در بخش مدیریت AI متصل کنید.</span>
+          <button class="btn secondary sm" onclick="switchTab('resources')">⚙️ تنظیمات Ollama / LM Studio / API</button>
+        </div>` : ''}
         <h4>عامل‌های ثبت‌شده</h4>
-        <table><thead><tr><th>نام</th><th>دسته</th><th>مدل</th><th>وضعیت</th></tr></thead>
-        <tbody>${state.agentsList.map((a) => `<tr><td>${a.name}</td><td>${a.category}</td><td>${a.assignedModelId}</td><td>${a.enabled?'فعال':'غیرفعال'}</td></tr>`).join('')}</tbody></table>
+        <table><thead><tr><th>نام</th><th>دسته</th><th>مدل انتخابی</th><th>وضعیت</th></tr></thead>
+        <tbody>${state.agentsList.map((a) => {
+          const hasAssigned = models.some((m) => m.id === a.assignedModelId || m.name === a.assignedModelId);
+          return `<tr>
+            <td>${escapeAttr(a.name)}</td>
+            <td>${escapeAttr(a.category)}</td>
+            <td>
+              <select onchange="assignAgentModel('${escapeAttr(a.id)}', this.value)" style="min-width:240px;">
+                ${!hasAssigned && a.assignedModelId ? `<option value="${escapeAttr(a.assignedModelId)}" selected>${escapeAttr(a.assignedModelId)} (پیش‌فرض)</option>` : ''}
+                ${models.map((m) => `<option value="${escapeAttr(m.id)}" ${(a.assignedModelId === m.id || a.assignedModelId === m.name) ? 'selected' : ''}>${escapeAttr(m.name)} (${escapeAttr(m.provider)})</option>`).join('')}
+              </select>
+            </td>
+            <td>${a.enabled?'فعال':'غیرفعال'}</td>
+          </tr>`;
+        }).join('')}</tbody></table>
         <h4 style="margin-top:16px;">ابزارها و اتصال‌دهنده‌های MCP</h4>
         <table><thead><tr><th>نام ابزار</th><th>نوع اتصال</th><th>سطح دسترسی</th><th>نیازمند تایید</th></tr></thead>
         <tbody>${state.toolsList.map((t) => `<tr><td>${t.name}</td><td>${t.transport}</td><td>${t.accessType}</td><td>${t.requiresApproval?'بله':'خیر'}</td></tr>`).join('')}</tbody></table>
@@ -1811,6 +1869,73 @@ window.hotReloadModel = async (id) => {
   try {
     await api(`/ai-platform/models/${id}/hot-reload`, { method: 'POST', body: JSON.stringify({}) });
     state.statusMsg = 'مدل با موفقیت فعال (Hot Reload) شد.'; await loadTabData('resources');
+  } catch (e) { state.errorMsg = e.message; render(); }
+};
+window.onExtProviderChange = (provider) => {
+  state.extProvider.provider = provider;
+  if (provider === 'OLLAMA') state.extProvider.endpointUrl = 'http://127.0.0.1:11434';
+  else if (provider === 'LM_STUDIO') state.extProvider.endpointUrl = 'http://127.0.0.1:1234';
+  else state.extProvider.endpointUrl = 'https://api.openai.com/v1';
+  state.extProvider.discovered = [];
+  state.extProvider.error = '';
+  render();
+};
+window.discoverExternalModels = async () => {
+  state.errorMsg = '';
+  state.extProvider.provider = document.getElementById('ext-provider').value;
+  state.extProvider.endpointUrl = document.getElementById('ext-url').value.trim();
+  state.extProvider.apiKey = document.getElementById('ext-key').value.trim();
+  try {
+    const res = await api('/ai-platform/providers/discover', {
+      method: 'POST',
+      body: JSON.stringify({
+        provider: state.extProvider.provider,
+        endpointUrl: state.extProvider.endpointUrl,
+        apiKey: state.extProvider.apiKey || undefined,
+      }),
+    });
+    state.extProvider.reachable = res.reachable;
+    state.extProvider.discovered = res.models || [];
+    state.extProvider.error = res.reachable ? '' : (res.error || 'سرویس در دسترس نیست');
+    if (res.reachable && state.extProvider.discovered.length === 0) {
+      state.extProvider.error = 'اتصال برقرار شد ولی هیچ مدلی در این سرویس یافت نشد.';
+    }
+    if (res.reachable && state.extProvider.discovered.length > 0) {
+      state.statusMsg = `${state.extProvider.discovered.length} مدل در دسترس از ${state.extProvider.provider} دریافت شد.`;
+    }
+  } catch (e) {
+    state.extProvider.error = e.message;
+  }
+  render();
+};
+window.importExternalModels = async () => {
+  const checked = Array.from(document.querySelectorAll('.ext-model-chk:checked')).map((el) => el.value);
+  if (!checked.length) {
+    state.errorMsg = 'حداقل یک مدل را انتخاب کنید.'; render(); return;
+  }
+  try {
+    const res = await api('/ai-platform/providers/import-models', {
+      method: 'POST',
+      body: JSON.stringify({
+        provider: state.extProvider.provider,
+        endpointUrl: state.extProvider.endpointUrl,
+        apiKey: state.extProvider.apiKey || undefined,
+        modelNames: checked,
+        role: 'AGENT',
+      }),
+    });
+    state.statusMsg = `${res.imported} مدل با موفقیت اضافه شد و اکنون در صفحه عامل‌ها قابل انتخاب است.`;
+    await loadTabData('resources');
+  } catch (e) { state.errorMsg = e.message; render(); }
+};
+window.assignAgentModel = async (agentId, modelId) => {
+  try {
+    await api(`/agents/${encodeURIComponent(agentId)}/model`, {
+      method: 'PATCH',
+      body: JSON.stringify({ modelId }),
+    });
+    state.statusMsg = 'مدل عامل با موفقیت به‌روزرسانی شد.';
+    await loadTabData('agents-kg');
   } catch (e) { state.errorMsg = e.message; render(); }
 };
 const INTERACTIVE_ADMIN_STEPS = [

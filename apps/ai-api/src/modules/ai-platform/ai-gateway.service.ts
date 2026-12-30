@@ -5,7 +5,7 @@ import { v4 as uuid } from 'uuid';
 import { PlatformStateService } from '../../common/platform-state.service';
 import { ResourceManagementService } from './resource-management.service';
 
-export type ModelProviderType = 'LLAMA_CPP' | 'OLLAMA' | 'VLLM' | 'OPENAI_COMPATIBLE' | 'CUSTOM_LOCAL';
+export type ModelProviderType = 'LLAMA_CPP' | 'OLLAMA' | 'LM_STUDIO' | 'VLLM' | 'OPENAI_COMPATIBLE' | 'CUSTOM_LOCAL';
 export type ModelTaskRole = 'CHAT' | 'INTENT' | 'DOCUMENT' | 'VISION' | 'AGENT' | 'EMBEDDING' | 'RERANKER' | 'FALLBACK';
 export type ModelHealthState =
   | 'READY'
@@ -34,6 +34,7 @@ export interface RegisteredAiModel {
   fallbackModelId?: string;
   isActive: boolean;
   healthState: ModelHealthState;
+  apiKey?: string;
   lastHealthCheckAt?: string;
   lastError?: string;
 }
@@ -89,7 +90,10 @@ export class AiGatewayService {
   }
 
   listModels() {
-    return Array.from(this.models.values());
+    return Array.from(this.models.values()).map((m) => ({
+      ...m,
+      apiKey: m.apiKey ? '********' : undefined,
+    }));
   }
 
   registerModel(dto: Omit<RegisteredAiModel, 'id' | 'healthState'>, actor: ResolvedPrincipal) {
@@ -302,10 +306,23 @@ export class AiGatewayService {
     }
 
     try {
-      const resp = await fetch(`${base}/generate`, {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (model.apiKey) headers['Authorization'] = `Bearer ${model.apiKey}`;
+      let url = `${base}/generate`;
+      let payload: Record<string, unknown> = { messages, temperature: 0.15 };
+      if (model.provider === 'OLLAMA') {
+        url = `${base}/api/chat`;
+        payload = { model: model.name, messages, stream: false };
+      } else if (model.provider === 'LM_STUDIO' || (model.provider === 'OPENAI_COMPATIBLE' && (base.endsWith('/v1') || model.version === 'external'))) {
+        const v1Base = base.endsWith('/v1') ? base : `${base}/v1`;
+        url = `${v1Base}/chat/completions`;
+        payload = { model: model.name, messages, temperature: 0.15 };
+      }
+
+      const resp = await fetch(url, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ messages, temperature: 0.15 }),
+        headers,
+        body: JSON.stringify(payload),
         signal: AbortSignal.timeout(timeoutMs),
       });
       if (!resp.ok) {
@@ -322,8 +339,12 @@ export class AiGatewayService {
           traceId: route.traceId,
         };
       }
-      const data = (await resp.json()) as { text?: string; choices?: Array<{ message?: { content?: string } }> };
-      const text = data.text ?? data.choices?.[0]?.message?.content;
+      const data = (await resp.json()) as {
+        text?: string;
+        message?: { content?: string };
+        choices?: Array<{ message?: { content?: string } }>;
+      };
+      const text = data.text ?? data.message?.content ?? data.choices?.[0]?.message?.content;
       if (!text || !text.trim()) {
         model.healthState = 'FAILED';
         model.lastError = 'Empty model response';
@@ -356,5 +377,116 @@ export class AiGatewayService {
     } finally {
       this.resources.releaseInferenceSlot();
     }
+  }
+
+  async discoverProviderModels(dto: {
+    provider: 'OLLAMA' | 'LM_STUDIO' | 'OPENAI_COMPATIBLE';
+    endpointUrl: string;
+    apiKey?: string;
+  }): Promise<{
+    provider: string;
+    endpointUrl: string;
+    reachable: boolean;
+    models: Array<{ id: string; name: string; details?: string }>;
+    error?: string;
+  }> {
+    const raw = (dto.endpointUrl || '').trim().replace(/\/+$/, '');
+    if (!/^https?:\/\//i.test(raw)) {
+      throw new BadRequestException('نشانی سرویس باید با http:// یا https:// شروع شود');
+    }
+    const headers: Record<string, string> = {};
+    if (dto.apiKey?.trim()) headers['Authorization'] = `Bearer ${dto.apiKey.trim()}`;
+
+    try {
+      if (dto.provider === 'OLLAMA') {
+        const resp = await fetch(`${raw}/api/tags`, { headers, signal: AbortSignal.timeout(5000) });
+        if (!resp.ok) {
+          return { provider: dto.provider, endpointUrl: raw, reachable: false, models: [], error: `HTTP ${resp.status}` };
+        }
+        const json = (await resp.json()) as {
+          models?: Array<{ name: string; details?: { parameter_size?: string } }>;
+        };
+        const models = (json.models ?? []).map((m) => ({
+          id: m.name,
+          name: m.name,
+          details: m.details?.parameter_size,
+        }));
+        return { provider: dto.provider, endpointUrl: raw, reachable: true, models };
+      }
+
+      const v1Base = raw.endsWith('/v1') ? raw : `${raw}/v1`;
+      const resp = await fetch(`${v1Base}/models`, { headers, signal: AbortSignal.timeout(5000) });
+      if (!resp.ok) {
+        return { provider: dto.provider, endpointUrl: raw, reachable: false, models: [], error: `HTTP ${resp.status}` };
+      }
+      const json = (await resp.json()) as { data?: Array<{ id: string; owned_by?: string }> };
+      const models = (json.data ?? []).map((m) => ({
+        id: m.id,
+        name: m.id,
+        details: m.owned_by,
+      }));
+      return { provider: dto.provider, endpointUrl: raw, reachable: true, models };
+    } catch (err) {
+      return {
+        provider: dto.provider,
+        endpointUrl: raw,
+        reachable: false,
+        models: [],
+        error: err instanceof Error ? err.message : 'اتصال به سرویس مدل برقرار نشد',
+      };
+    }
+  }
+
+  registerDiscoveredModels(
+    dto: {
+      provider: 'OLLAMA' | 'LM_STUDIO' | 'OPENAI_COMPATIBLE';
+      endpointUrl: string;
+      apiKey?: string;
+      modelNames: string[];
+      role?: ModelTaskRole;
+    },
+    actor: ResolvedPrincipal,
+  ) {
+    const base = (dto.endpointUrl || '').trim().replace(/\/+$/, '');
+    if (!/^https?:\/\//i.test(base)) {
+      throw new BadRequestException('نشانی سرویس نامعتبر است');
+    }
+    const names = (dto.modelNames ?? []).map((n) => n.trim()).filter(Boolean);
+    if (names.length === 0) {
+      throw new BadRequestException('حداقل یک مدل باید انتخاب شود');
+    }
+
+    const added: RegisteredAiModel[] = [];
+    for (const modelName of names) {
+      const slug = `${dto.provider.toLowerCase()}-${modelName.replace(/[^a-zA-Z0-9._-]+/g, '_')}`;
+      const model: RegisteredAiModel = {
+        id: slug,
+        name: modelName,
+        version: 'external',
+        provider: dto.provider,
+        role: dto.role ?? 'AGENT',
+        modelPathOrEndpoint: base,
+        format: 'API',
+        contextWindow: 8192,
+        maxOutputTokens: 2048,
+        estimatedRamGb: 0,
+        priority: 1,
+        isActive: true,
+        healthState: 'READY',
+        apiKey: dto.apiKey?.trim() || undefined,
+      };
+      this.models.set(model.id, model);
+      added.push({ ...model, apiKey: model.apiKey ? '********' : undefined });
+    }
+
+    this.state.recordAudit({
+      actorId: actor.principalId,
+      actorType: actor.principalType,
+      action: 'AI_EXTERNAL_MODELS_IMPORTED',
+      resourceType: 'AI_MODEL',
+      status: 'SUCCESS',
+      metadata: { provider: dto.provider, endpointUrl: base, count: added.length, models: names },
+    });
+    return { imported: added.length, models: added };
   }
 }

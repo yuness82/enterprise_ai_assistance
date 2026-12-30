@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { ResolvedPrincipal } from '@enterprise-ai/shared-types';
 import { IdentityGuard, RequirePermissions } from '../auth/identity.guard';
@@ -46,6 +46,16 @@ export class AgentsWorkflowsController {
   @Post('agents')
   createAgent(@Body() body: Omit<AgentDefinition, 'id'>, @Req() req: { principal: ResolvedPrincipal }) {
     return this.agents.createAgent(body, req.principal);
+  }
+
+  @RequirePermissions('ai.agents.manage')
+  @Patch('agents/:id/model')
+  assignAgentModel(
+    @Param('id') id: string,
+    @Body() body: { modelId: string },
+    @Req() req: { principal: ResolvedPrincipal },
+  ) {
+    return this.agents.assignAgentModel(id, body.modelId, req.principal);
   }
 
   @Post('agents/supervisor/run')

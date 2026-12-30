@@ -158,4 +158,52 @@ describe('p4 Targeted Remediation V2 — Phases A–E', () => {
       server.close();
     }
   });
+
+  it('discovers Ollama/LM Studio models, masks apiKey, and assigns model to AgentRuntimeService', async () => {
+    const state = new PlatformStateService();
+    const resources = new ResourceManagementService(state);
+    const gateway = new AiGatewayService(resources, state);
+    const tools = new ToolRegistryService(state);
+    const agents = new AgentRuntimeService(state, tools, gateway);
+    const admin = userFor('default-org', 'admin-ext', ['ADMIN'], ['ai.gateway.manage', 'ai.agents.manage']);
+
+    const mockSrv = http.createServer((req, res) => {
+      if (req.url === '/api/tags') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ models: [{ name: 'qwen2.5:14b', details: { parameter_size: '14B' } }] }));
+        return;
+      }
+      res.writeHead(404);
+      res.end();
+    });
+    await new Promise<void>((resolve) => mockSrv.listen(0, '127.0.0.1', resolve));
+    const port = (mockSrv.address() as { port: number }).port;
+
+    try {
+      const disc = await gateway.discoverProviderModels({
+        provider: 'OLLAMA',
+        endpointUrl: `http://127.0.0.1:${port}`,
+      });
+      assert.equal(disc.reachable, true);
+      assert.equal(disc.models.length, 1);
+      assert.equal(disc.models[0].name, 'qwen2.5:14b');
+
+      const imported = gateway.registerDiscoveredModels(
+        {
+          provider: 'OLLAMA',
+          endpointUrl: `http://127.0.0.1:${port}`,
+          apiKey: 'secret-key-123',
+          modelNames: ['qwen2.5:14b'],
+        },
+        admin,
+      );
+      assert.equal(imported.imported, 1);
+      assert.equal(imported.models[0].apiKey, '********');
+
+      const updated = agents.assignAgentModel('agent-supervisor', imported.models[0].id, admin);
+      assert.equal(updated.assignedModelId, imported.models[0].id);
+    } finally {
+      mockSrv.close();
+    }
+  });
 });

@@ -74,6 +74,35 @@ export class AiPlatformController {
   }
 
   @RequirePermissions('ai.gateway.manage')
+  @Post('providers/discover')
+  discoverProviderModels(
+    @Body()
+    body: {
+      provider: 'OLLAMA' | 'LM_STUDIO' | 'OPENAI_COMPATIBLE';
+      endpointUrl: string;
+      apiKey?: string;
+    },
+  ) {
+    return this.gateway.discoverProviderModels(body);
+  }
+
+  @RequirePermissions('ai.gateway.manage')
+  @Post('providers/import-models')
+  importProviderModels(
+    @Body()
+    body: {
+      provider: 'OLLAMA' | 'LM_STUDIO' | 'OPENAI_COMPATIBLE';
+      endpointUrl: string;
+      apiKey?: string;
+      modelNames: string[];
+      role?: ModelTaskRole;
+    },
+    @Req() req: { principal: ResolvedPrincipal },
+  ) {
+    return this.gateway.registerDiscoveredModels(body, req.principal);
+  }
+
+  @RequirePermissions('ai.gateway.manage')
   @Get('gateway/stats')
   getGatewayStats() {
     return this.gateway.getGatewayStats();
