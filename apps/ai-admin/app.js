@@ -308,6 +308,11 @@ let state = {
     reachable: null,
     error: '',
   },
+  embed: {
+    appCode: 'HOZOORINO',
+    apiBase: `${window.location.origin}/api/v1`,
+    testResult: null,
+  },
 };
 
 async function api(path, opts = {}) {
@@ -438,7 +443,7 @@ async function loadTabData(tab) {
       state.obsMetrics = await api('/observability/metrics');
     }
     if (tab === 'audit') state.auditLogs = await api('/admin/audit-logs');
-    if (tab === 'faq-topics' || tab === 'faq-items') {
+    if (tab === 'faq-topics' || tab === 'faq-items' || tab === 'embed-guide') {
       state.faqTopics = await api('/faq/topics');
       state.faqItems = await api('/faq/items');
       state.apps = await api('/registry/applications').catch(() => state.apps);
@@ -558,6 +563,7 @@ function navIcon(name) {
     rag: '<path d="M12 2a4 4 0 0 0-4 4v2H6a2 2 0 0 0-2 2v4a2 2 0 0 0 2 2h2v2a4 4 0 0 0 8 0v-2h2a2 2 0 0 0 2-2v-4a2 2 0 0 0-2-2h-2V6a4 4 0 0 0-4-4Z"/>',
     'faq-topics': '<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>',
     'faq-items': '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" x2="12.01" y1="17" y2="17"/>',
+    'embed-guide': '<polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/>',
     audit: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M16 13H8"/><path d="M16 17H8"/><path d="M10 9H8"/>',
   };
   return `<svg class="svg-ic" viewBox="0 0 24 24">${paths[name] || paths.dashboard}</svg>`;
@@ -1230,6 +1236,53 @@ function renderBody() {
         ${renderGridPager('faq-items', pg)}
       </div>`;
   }
+  if (state.tab === 'embed-guide') {
+    const appOpts = getAppOptions();
+    const em = state.embed;
+    const widgetUrl = `${window.location.origin}/ai-widget/hamyar-widget.js`;
+    const htmlSnippet = `<!-- دستیار هوشمند همیار (دارای استایل یکپارچه و ایزوله Shadow DOM) -->\n<script src="${widgetUrl}" defer></script>\n<enterprise-ai-assistant\n  application-code="${em.appCode}"\n  api-base="${em.apiBase}"\n></enterprise-ai-assistant>`;
+    const authSnippet = `// در صورت ورود کاربر با JWT، توکن را به ویجت همیار اطلاع دهید:\nwindow.dispatchEvent(new CustomEvent('enterprise-ai:token-updated', {\n  detail: { token: userJwtToken }\n}));\n\n// گوش دادن به هدایت منوهای پیشنهادی توسط همیار:\nwindow.addEventListener('enterprise-ai:navigate', (e) => {\n  console.log('Navigate to:', e.detail.route);\n});`;
+    const tr = em.testResult;
+    return `
+      <div class="card">
+        <h3>🔌 راهنما و اسکریپت اتصال فرانت‌اند (ویجت همیار)</h3>
+        <p style="font-size:13px;color:var(--muted);margin-top:4px;">
+          ویجت <b>«همیار»</b> به‌صورت Web Component با فناوری <b>Shadow DOM</b> پیاده‌سازی شده است؛ بنابراین در هر سامانه (HTML ساده، Angular، React، Vue) نصب شود، بدون تداخل با استایل‌های سامانه میزبان، دقیقاً یک ظاهر یکپارچه و استاندارد خواهد داشت.
+        </p>
+        <div class="grid">
+          <div><label>انتخاب سامانه هدف</label>
+            <select id="em-app" onchange="onEmbedChanged()">
+              ${appOpts.map((c) => `<option value="${escapeAttr(c)}" ${em.appCode === c ? 'selected' : ''}>${escapeAttr(formatAppLabel(c))}</option>`).join('')}
+            </select>
+          </div>
+          <div><label>نشانی پایه API (api-base)</label>
+            <input id="em-apibase" dir="ltr" value="${escapeAttr(em.apiBase)}" onchange="onEmbedChanged()" />
+          </div>
+        </div>
+        <div style="margin:12px 0 6px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+          <strong>۱. کد اتصال در HTML / صفحه اصلی سامانه:</strong>
+          <div style="display:flex;gap:8px;">
+            <button class="btn secondary sm" onclick="copyEmbedSnippet()">📋 کپی اسکریپت</button>
+            <button class="btn sm" onclick="testWidgetEmbed()">🧪 تست زنده اسکریپت و API</button>
+          </div>
+        </div>
+        <textarea id="em-snippet" rows="5" dir="ltr" readonly style="font-family:monospace;background:#0f172a;color:#e2e8f0;">${escapeAttr(htmlSnippet)}</textarea>
+        ${tr ? `
+          <div style="margin-top:10px;padding:10px 14px;border-radius:10px;background:${tr.ok ? '#ecfdf5' : '#fef2f2'};border:1px solid ${tr.ok ? '#a7f3d0' : '#fecaca'};font-size:13px;">
+            <b>نتیجه تست زنده:</b>
+            <ul style="margin:6px 0 0 18px;padding:0;">
+              <li>فایل اسکریپت ویجت (<code>hamyar-widget.js</code>): <b>${tr.scriptOk ? 'موفق (HTTP 200)' : 'خطا'}</b></li>
+              <li>جدول سوالات متداول سامانه (<code>/faq/public</code>): <b>${tr.faqOk ? `موفق (${tr.faqCount} سوال فعال)` : 'خطا'}</b></li>
+              <li>نشست عمومی ویجت (<code>/auth/public/session</code>): <b>${tr.sessionOk ? 'موفق (توکن صادر شد)' : 'غیرفعال یا خطا'}</b></li>
+            </ul>
+          </div>
+        ` : ''}
+        <div style="margin-top:14px;">
+          <strong>۲. رویدادهای اختیاری برای اتصال توکن کاربر و ناوبری منو (SPA / Angular):</strong>
+          <textarea rows="7" dir="ltr" readonly style="font-family:monospace;background:#f8fafc;color:#0f172a;margin-top:6px;">${escapeAttr(authSnippet)}</textarea>
+        </div>
+      </div>`;
+  }
   if (state.tab === 'audit') {
     const auditPg = paginateGrid(
       state.auditLogs,
@@ -1342,6 +1395,7 @@ function render() {
         ['documents', 'مدیریت اسناد'],
         ['faq-topics', 'موضوعات (FAQ)'],
         ['faq-items', 'سوالات متداول'],
+        ['embed-guide', 'اتصال و اسکریپت فرانت‌اند'],
       ],
     },
     {
@@ -1937,6 +1991,51 @@ window.assignAgentModel = async (agentId, modelId) => {
     state.statusMsg = 'مدل عامل با موفقیت به‌روزرسانی شد.';
     await loadTabData('agents-kg');
   } catch (e) { state.errorMsg = e.message; render(); }
+};
+window.onEmbedChanged = () => {
+  state.embed.appCode = document.getElementById('em-app').value;
+  state.embed.apiBase = document.getElementById('em-apibase').value.trim();
+  state.embed.testResult = null;
+  render();
+};
+window.copyEmbedSnippet = async () => {
+  const txt = document.getElementById('em-snippet')?.value || '';
+  try {
+    await navigator.clipboard.writeText(txt);
+    state.statusMsg = 'اسکریپت اتصال در کلیپ‌بورد کپی شد.';
+  } catch {
+    state.statusMsg = 'کد را از کادر بالا انتخاب و کپی کنید.';
+  }
+  render();
+};
+window.testWidgetEmbed = async () => {
+  state.embed.appCode = document.getElementById('em-app').value;
+  state.embed.apiBase = document.getElementById('em-apibase').value.trim().replace(/\/$/, '');
+  const base = state.embed.apiBase;
+  const widgetUrl = `${window.location.origin}/ai-widget/hamyar-widget.js`;
+  let scriptOk = false, faqOk = false, faqCount = 0, sessionOk = false;
+  try {
+    const r1 = await fetch(widgetUrl);
+    scriptOk = r1.ok;
+  } catch {}
+  try {
+    const r2 = await fetch(`${base}/faq/public?applicationCode=${encodeURIComponent(state.embed.appCode)}`);
+    if (r2.ok) {
+      const d2 = await r2.json();
+      faqOk = true;
+      faqCount = (d2.items || []).length;
+    }
+  } catch {}
+  try {
+    const r3 = await fetch(`${base}/auth/public/session`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ applicationCode: state.embed.appCode }),
+    });
+    sessionOk = r3.ok;
+  } catch {}
+  state.embed.testResult = { ok: scriptOk && faqOk && sessionOk, scriptOk, faqOk, faqCount, sessionOk };
+  render();
 };
 const INTERACTIVE_ADMIN_STEPS = [
   {

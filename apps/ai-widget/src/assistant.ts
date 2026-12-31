@@ -1,24 +1,23 @@
-/**
- * Enterprise Central AI Assistant — Reusable Shadow DOM Web Component
- * Usage:
- *   <script type="module" src="https://ai.internal.local/widget/assistant.js"></script>
- *   <enterprise-ai-assistant application-code="LOAN" api-base="/api/v1"></enterprise-ai-assistant>
+﻿/**
+ * Enterprise Central AI Assistant â€” Reusable Shadow DOM Web Component
+ * Integrated from enterprise_ai_assistance (apps/ai-widget/src/assistant.ts)
  */
 export class EnterpriseAiAssistantElement extends HTMLElement {
   private root: ShadowRoot;
   private isOpen = false;
-  private tourActive = false;
-  private tourStep = 0;
-  private tourSteps: Array<{ title: string; body: string }> = [
-    { title: '۱. دستیار هوشمند سازمانی', body: 'در این پنجره می‌توانید پرسش‌های خود را به زبان فارسی درباره فرآیندها، بخشنامه‌ها و منوهای سامانه بپرسید.' },
-    { title: '۲. پاسخ مستند و مسیرها', body: 'پاسخ‌ها همراه با منبع معتبر و دکمه هدایت مستقیم به منوی مورد نظر نمایش داده می‌شوند.' },
-    { title: '۳. تایپ زنده و سریع', body: 'پاسخ‌ها به صورت لحظه‌ای تایپ می‌شوند. برای شروع، سوال خود را در کادر پایین بنویسید.' },
-  ];
+  private isLoading = false;
+  private hasGreeted = false;
+  private showFaqDrawer = false;
+  private faqTopics: Array<{ id: string; title: string }> = [];
+  private faqItems: Array<{ id: string; topicId: string; question: string; answer: string }> = [];
+  private faqsLoaded = false;
   private token: string | null = null;
   private conversationId: string | null = null;
+  private typingTimer: number | null = null;
   private messages: Array<{
     role: 'USER' | 'ASSISTANT';
     text: string;
+    isTyping?: boolean;
     citations?: Array<{ title: string; page?: number; section?: string }>;
     navs?: Array<{ title: string; route: string; fullUrl?: string }>;
   }> = [];
@@ -58,35 +57,96 @@ export class EnterpriseAiAssistantElement extends HTMLElement {
       body: JSON.stringify({ applicationCode: this.appCode }),
     });
     if (!resp.ok) {
-      throw new Error('دسترسی عمومی برای این سامانه فعال نیست یا نیاز به ورود دارید.');
+      throw new Error('Ø¯Ø³ØªØ±Ø³ÛŒ Ø¹Ù…ÙˆÙ…ÛŒ Ø¨Ø±Ø§ÛŒ Ø§ÛŒÙ† Ø³Ø§Ù…Ø§Ù†Ù‡ ÙØ¹Ø§Ù„ Ù†ÛŒØ³Øª ÛŒØ§ Ù†ÛŒØ§Ø² Ø¨Ù‡ ÙˆØ±ÙˆØ¯ Ø¯Ø§Ø±ÛŒØ¯.');
     }
     const data = (await resp.json()) as { token: string };
     this.token = data.token;
     return this.token;
   }
 
-  private async sendMessage(text: string) {
-    if (!text.trim()) return;
-    this.messages.push({ role: 'USER', text });
-    const assistantMsg: {
-      role: 'USER' | 'ASSISTANT';
-      text: string;
-      citations?: Array<{ title: string; page?: number; section?: string }>;
-      navs?: Array<{ title: string; route: string; fullUrl?: string }>;
-    } = { role: 'ASSISTANT', text: '' };
-    this.messages.push(assistantMsg);
+  private async loadFaqs() {
+    if (this.faqsLoaded) return;
+    try {
+      const resp = await fetch(`${this.apiBase}/faq/public?applicationCode=${encodeURIComponent(this.appCode)}`);
+      if (resp.ok) {
+        const data = (await resp.json()) as {
+          topics?: Array<{ id: string; title: string }>;
+          items?: Array<{ id: string; topicId: string; question: string; answer: string }>;
+        };
+        this.faqTopics = data.topics ?? [];
+        this.faqItems = data.items ?? [];
+        this.faqsLoaded = true;
+      }
+    } catch {
+      // ignore FAQ fetch errors silently
+    }
+  }
+
+  private get hostFont(): string {
+    try {
+      return getComputedStyle(document.body).fontFamily || 'yekanbakh, Vazirmatn, Tahoma, sans-serif';
+    } catch {
+      return 'yekanbakh, Vazirmatn, Tahoma, sans-serif';
+    }
+  }
+
+  private typewriteMessage(
+    fullText: string,
+    citations?: Array<{ title: string; page?: number; section?: string }>,
+    navs?: Array<{ title: string; route: string; fullUrl?: string }>,
+  ) {
+    if (this.typingTimer !== null) {
+      window.clearInterval(this.typingTimer);
+      this.typingTimer = null;
+    }
+    const chars = Array.from(fullText);
+    const msgIdx = this.messages.length;
+    this.messages.push({
+      role: 'ASSISTANT',
+      text: '',
+      isTyping: true,
+      citations,
+      navs,
+    });
     this.render();
 
-    const messagesEl = this.root.querySelector('.messages');
-    const allBubbles = this.root.querySelectorAll('.msg.assistant .msg-text');
-    const activeBubble = allBubbles[allBubbles.length - 1] as HTMLElement | undefined;
-    if (activeBubble) {
-      activeBubble.classList.add('typing');
-    }
+    let pos = 0;
+    const chunkSize = 2;
+    this.typingTimer = window.setInterval(() => {
+      if (pos >= chars.length) {
+        if (this.typingTimer !== null) {
+          window.clearInterval(this.typingTimer);
+          this.typingTimer = null;
+        }
+        if (this.messages[msgIdx]) {
+          this.messages[msgIdx].isTyping = false;
+        }
+        this.render();
+        return;
+      }
+      this.messages[msgIdx].text += chars.slice(pos, pos + chunkSize).join('');
+      pos += chunkSize;
+      const msgEl = this.root.querySelector(`[data-msg-idx="${msgIdx}"] .msg-body`);
+      if (msgEl) {
+        msgEl.textContent = this.messages[msgIdx].text;
+        const box = this.root.querySelector('.messages');
+        if (box) box.scrollTop = box.scrollHeight;
+      } else {
+        this.render();
+      }
+    }, 16);
+  }
+
+  private async sendMessage(text: string) {
+    if (!text.trim() || this.isLoading) return;
+    this.showFaqDrawer = false;
+    this.messages.push({ role: 'USER', text });
+    this.isLoading = true;
+    this.render();
 
     try {
       const authToken = await this.ensureSession();
-      const resp = await fetch(`${this.apiBase}/chat/stream`, {
+      const resp = await fetch(`${this.apiBase}/chat/message`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -105,57 +165,107 @@ export class EnterpriseAiAssistantElement extends HTMLElement {
         }),
       });
 
-      if (!resp.ok || !resp.body) {
-        throw new Error(`خطا در ارتباط با دستیار (${resp.status})`);
+      if (!resp.ok) {
+        throw new Error(`Ø®Ø·Ø§ Ø¯Ø± Ø§Ø±ØªØ¨Ø§Ø· Ø¨Ø§ Ø¯Ø³ØªÛŒØ§Ø± (${resp.status})`);
       }
 
-      const reader = resp.body.getReader();
-      const decoder = new TextDecoder('utf-8');
-      let buffer = '';
-
-      while (true) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-
-        const frames = buffer.split('\n\n');
-        buffer = frames.pop() ?? '';
-
-        for (const frame of frames) {
-          const eventMatch = frame.match(/^event:\s*(.+)$/m);
-          const dataMatch = frame.match(/^data:\s*(.+)$/m);
-          if (!dataMatch) continue;
-          const eventName = eventMatch ? eventMatch[1].trim() : 'message';
-          const payload = JSON.parse(dataMatch[1]);
-
-          if (eventName === 'delta' && payload.delta) {
-            assistantMsg.text += payload.delta;
-            if (activeBubble) {
-              activeBubble.textContent = assistantMsg.text;
-              if (messagesEl) messagesEl.scrollTop = messagesEl.scrollHeight;
-            }
-          } else if (eventName === 'done') {
-            this.conversationId = payload.conversationId;
-            assistantMsg.citations = payload.citations;
-            assistantMsg.navs = payload.navigationSuggestions;
-          }
-        }
-      }
+      const data = await resp.json();
+      this.conversationId = data.conversationId;
+      this.isLoading = false;
+      this.typewriteMessage(data.answer || '', data.citations, data.navigationSuggestions);
+      return;
     } catch (err) {
-      assistantMsg.text = err instanceof Error ? err.message : 'خطای غیرمنتظره رخ داد.';
+      this.isLoading = false;
+      this.typewriteMessage(err instanceof Error ? err.message : 'Ø®Ø·Ø§ÛŒ ØºÛŒØ±Ù…Ù†ØªØ¸Ø±Ù‡ Ø±Ø® Ø¯Ø§Ø¯.');
+      return;
     }
-    this.render();
   }
 
   private render() {
+    const font = this.hostFont;
     this.root.innerHTML = `
       <style>
-        :host { all: initial; font-family: Vazirmatn, Tahoma, sans-serif; direction: rtl; }
+        :host { display: block; font-family: ${font}; direction: rtl; }
+        .panel, .fab, .messages, .msg, .msg-body, .faq-bar, .faq-drawer, .faq-q-btn, input, button {
+          font-family: ${font};
+          direction: rtl;
+        }
         .fab {
           position: fixed; bottom: 24px; left: 24px; z-index: 99999;
-          width: 58px; height: 58px; border-radius: 50%; border: none; cursor: pointer;
-          background: linear-gradient(135deg, #1d4ed8, #0f172a); color: #fff;
-          font-size: 22px; box-shadow: 0 10px 25px rgba(15,23,42,0.3);
+          width: 62px; height: 62px; border-radius: 50%; border: 2px solid rgba(147, 197, 253, 0.45); cursor: pointer;
+          background: radial-gradient(circle at 30% 25%, #2563eb, #1e3a8a 58%, #0f172a 100%);
+          color: #fff; padding: 0;
+          box-shadow: 0 12px 28px rgba(15, 23, 42, 0.36), 0 0 0 4px rgba(37, 99, 235, 0.14);
+          display: flex; align-items: center; justify-content: center;
+          transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.25s ease, border-color 0.25s ease;
+          animation: aiFloat 3.6s ease-in-out infinite;
+          overflow: visible;
+        }
+        .fab:hover,
+        .fab:focus-visible,
+        .fab.is-awake {
+          transform: translateY(-3px) scale(1.07);
+          border-color: rgba(125, 211, 252, 0.9);
+          box-shadow: 0 16px 34px rgba(29, 78, 216, 0.45), 0 0 0 6px rgba(56, 189, 248, 0.2);
+          outline: none;
+        }
+        .bot-svg {
+          width: 40px;
+          height: 40px;
+          display: block;
+          overflow: visible;
+        }
+        /* Sleeping state (default) */
+        .eyes-sleep {
+          opacity: 1;
+          transition: opacity 0.2s ease;
+        }
+        .zzz {
+          opacity: 0.9;
+          animation: zzzFloat 2.4s ease-in-out infinite;
+        }
+        .eyes-awake {
+          opacity: 0;
+          transition: opacity 0.2s ease;
+        }
+        .eye-lid {
+          transform-box: fill-box;
+          transform-origin: center;
+        }
+        /* Awake state on hover, touch, focus, or open panel */
+        .fab:hover .eyes-sleep,
+        .fab:focus-visible .eyes-sleep,
+        .fab.is-awake .eyes-sleep,
+        .fab:hover .zzz,
+        .fab:focus-visible .zzz,
+        .fab.is-awake .zzz {
+          opacity: 0;
+        }
+        .fab:hover .eyes-awake,
+        .fab:focus-visible .eyes-awake,
+        .fab.is-awake .eyes-awake {
+          opacity: 1;
+        }
+        .fab:hover .eye-lid,
+        .fab:focus-visible .eye-lid,
+        .fab.is-awake .eye-lid {
+          animation: aiBlink 3.8s infinite;
+        }
+        @keyframes aiBlink {
+          0%, 44%, 48%, 92%, 96%, 100% {
+            transform: scaleY(1);
+          }
+          46%, 94% {
+            transform: scaleY(0.08);
+          }
+        }
+        @keyframes aiFloat {
+          0%, 100% { transform: translateY(0); }
+          50% { transform: translateY(-3px); }
+        }
+        @keyframes zzzFloat {
+          0%, 100% { transform: translate(0, 0) scale(0.92); opacity: 0.45; }
+          50% { transform: translate(-2px, -3px) scale(1.05); opacity: 1; }
         }
         .panel {
           position: fixed; bottom: 92px; left: 24px; z-index: 99999;
@@ -165,100 +275,188 @@ export class EnterpriseAiAssistantElement extends HTMLElement {
           flex-direction: column; overflow: hidden;
         }
         .header {
-          background: #0f172a; color: #f8fafc; padding: 14px 16px;
+          background: linear-gradient(135deg, #0f172a, #1e3a8a); color: #f8fafc; padding: 13px 16px;
           display: flex; justify-content: space-between; align-items: center; font-size: 14px; font-weight: 600;
         }
-        .badge { background: #1e40af; padding: 2px 8px; border-radius: 999px; font-size: 11px; }
+        .header-left { display: flex; align-items: center; gap: 8px; }
+        .badge { background: rgba(255,255,255,0.16); padding: 2px 8px; border-radius: 999px; font-size: 11px; }
+        .close-btn { background: transparent; border: none; color: #cbd5e1; cursor: pointer; font-size: 16px; padding: 2px 6px; }
+        .close-btn:hover { color: #ffffff; }
         .messages { flex: 1; padding: 14px; overflow-y: auto; background: #f8fafc; display: flex; flex-direction: column; gap: 10px; }
-        .msg { max-width: 85%; padding: 10px 12px; border-radius: 12px; font-size: 13px; line-height: 1.6; }
+        .msg { max-width: 85%; padding: 10px 12px; border-radius: 12px; font-size: 13px; line-height: 1.75; text-align: right; unicode-bidi: plaintext; }
+        .msg-body { white-space: pre-wrap; unicode-bidi: plaintext; }
         .msg.user { align-self: flex-start; background: #1d4ed8; color: #fff; }
         .msg.assistant { align-self: flex-end; background: #fff; color: #0f172a; border: 1px solid #e2e8f0; }
-        .msg-text.typing::after { content: '▊'; display: inline-block; margin-right: 4px; animation: blink 0.8s infinite; color: #2563eb; }
-        @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
         .cites, .navs { margin-top: 8px; padding-top: 6px; border-top: 1px dashed #cbd5e1; font-size: 11px; }
         .nav-btn {
-          display: inline-block; margin: 3px 0 0 4px; padding: 4px 8px; border-radius: 6px;
+          display: inline-block; margin: 4px 0 0 4px; padding: 4px 9px; border-radius: 6px;
           background: #eff6ff; color: #1d4ed8; text-decoration: none; border: 1px solid #bfdbfe; cursor: pointer;
+          font-family: inherit; font-size: 11px;
         }
+        .nav-btn:hover { background: #dbeafe; }
         .footer { display: flex; gap: 8px; padding: 10px; background: #fff; border-top: 1px solid #e2e8f0; }
+        .faq-bar { display: flex; justify-content: space-between; align-items: center; padding: 6px 12px; background: #f1f5f9; border-bottom: 1px solid #e2e8f0; font-size: 12px; }
+        .faq-toggle { background: #fff; border: 1px solid #cbd5e1; color: #1e3a8a; border-radius: 999px; padding: 3px 10px; cursor: pointer; font-family: inherit; font-size: 11px; font-weight: 600; }
+        .faq-toggle:hover { background: #eff6ff; border-color: #93c5fd; }
+        .faq-drawer { max-height: 240px; overflow-y: auto; padding: 10px 12px; background: #fff; border-bottom: 1px solid #e2e8f0; }
+        .faq-table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+        .faq-table th { background: #eff6ff; color: #1e3a8a; text-align: right; padding: 6px 8px; border-bottom: 1px solid #bfdbfe; position: sticky; top: 0; }
+        .faq-table td { padding: 7px 8px; border-bottom: 1px solid #f1f5f9; vertical-align: top; color: #0f172a; line-height: 1.55; }
+        .faq-table tr.faq-q-btn { display: table-row; width: auto; background: #fff; border: none; border-radius: 0; padding: 0; margin: 0; cursor: pointer; }
+        .faq-table tr.faq-q-btn:hover td { background: #f8fafc; }
+        .faq-topic { display: inline-block; font-size: 10px; font-weight: 700; color: #1d4ed8; background: #eff6ff; padding: 2px 6px; border-radius: 999px; }
+        .typing-cursor { display: inline-block; margin-right: 2px; color: #2563eb; animation: blinkCursor 0.8s steps(2, start) infinite; }
+        @keyframes blinkCursor { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
         input { flex: 1; padding: 9px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-family: inherit; font-size: 13px; }
-        .send { background: #1d4ed8; color: #fff; border: none; border-radius: 8px; padding: 0 14px; cursor: pointer; font-family: inherit; }
+        .send { background: #1d4ed8; color: #fff; border: none; border-radius: 8px; padding: 0 14px; cursor: pointer; font-family: inherit; font-size: 13px; }
+        .send:disabled { opacity: 0.6; cursor: not-allowed; }
       </style>
-      <button class="fab" aria-label="دستیار هوشمند سازمانی">🤖</button>
-      <div class="panel" role="dialog" aria-label="دستیار هوشمند">
+      <button class="fab ${this.isOpen ? 'is-awake' : ''}" type="button" aria-label="Ø¯Ø³ØªÛŒØ§Ø± Ù‡ÙˆØ´Ù…Ù†Ø¯ Ø³Ø§Ø²Ù…Ø§Ù†ÛŒ" title="Ø¯Ø³ØªÛŒØ§Ø± Ù‡ÙˆØ´Ù…Ù†Ø¯ Ø­Ø¶ÙˆØ±ÛŒÙ†Ùˆ">
+        <svg class="bot-svg" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <!-- Antenna -->
+          <line x1="24" y1="6" x2="24" y2="11" stroke="#93C5FD" stroke-width="2.4" stroke-linecap="round"/>
+          <circle cx="24" cy="5" r="2.6" fill="#38BDF8"/>
+          <!-- Side Ear Pods -->
+          <rect x="5" y="21" width="4" height="10" rx="2" fill="#60A5FA"/>
+          <rect x="39" y="21" width="4" height="10" rx="2" fill="#60A5FA"/>
+          <!-- Head -->
+          <rect x="9" y="11" width="30" height="26" rx="11" fill="#F8FAFC" stroke="#BFDBFE" stroke-width="1.6"/>
+          <!-- Visor Screen -->
+          <rect x="13" y="17" width="22" height="13" rx="6" fill="#0F172A"/>
+          <!-- Rosy Cheeks -->
+          <circle cx="14.5" cy="32" r="2" fill="#93C5FD" opacity="0.7"/>
+          <circle cx="33.5" cy="32" r="2" fill="#93C5FD" opacity="0.7"/>
+          <!-- Smile -->
+          <path d="M21 32.5C22.2 33.8 25.8 33.8 27 32.5" stroke="#3B82F6" stroke-width="1.8" stroke-linecap="round"/>
+          <!-- Sleeping Eyes (closed curved lines) -->
+          <g class="eyes-sleep">
+            <path d="M16.5 23.5C17.5 25 19.5 25 20.5 23.5" stroke="#7DD3FC" stroke-width="2.1" stroke-linecap="round"/>
+            <path d="M27.5 23.5C28.5 25 30.5 25 31.5 23.5" stroke="#7DD3FC" stroke-width="2.1" stroke-linecap="round"/>
+          </g>
+          <!-- Sleep Zzz -->
+          <g class="zzz">
+            <text x="36" y="12" fill="#BAE6FD" font-size="8" font-weight="700" font-family="sans-serif">z</text>
+          </g>
+          <!-- Awake Blinking Eyes -->
+          <g class="eyes-awake">
+            <g class="eye-lid">
+              <ellipse cx="18.5" cy="23.5" rx="2.3" ry="3" fill="#38BDF8"/>
+              <circle cx="19.2" cy="22.3" r="0.9" fill="#FFFFFF"/>
+            </g>
+            <g class="eye-lid">
+              <ellipse cx="29.5" cy="23.5" rx="2.3" ry="3" fill="#38BDF8"/>
+              <circle cx="30.2" cy="22.3" r="0.9" fill="#FFFFFF"/>
+            </g>
+          </g>
+        </svg>
+      </button>
+      <div class="panel" role="dialog" aria-label="Ù‡Ù…ÛŒØ§Ø± â€” Ø¯Ø³ØªÛŒØ§Ø± Ù‡ÙˆØ´Ù…Ù†Ø¯">
         <div class="header">
-          <span>دستیار هوشمند سازمانی</span>
-          <div style="display:flex;gap:6px;align-items:center;">
-            <button class="tour-btn" type="button" title="راهنمای تعاملی" style="background:#334155;color:#fff;border:none;border-radius:6px;padding:3px 8px;font-size:11px;cursor:pointer;">؟ راهنما</button>
+          <span>Ù‡Ù…ÛŒØ§Ø± â€” Ø¯Ø³ØªÛŒØ§Ø± Ù‡ÙˆØ´Ù…Ù†Ø¯</span>
+          <div class="header-left">
             <span class="badge">${this.appCode}</span>
+            <button class="close-btn" type="button" aria-label="Ø¨Ø³ØªÙ†">âœ•</button>
           </div>
         </div>
-        ${
-          this.tourActive
-            ? `<div style="background:#eff6ff;border-bottom:1px solid #bfdbfe;padding:10px 14px;font-size:12px;color:#1e3a8a;">
-                <b>${this.tourSteps[this.tourStep].title}</b>
-                <div style="margin:4px 0 8px;">${this.tourSteps[this.tourStep].body}</div>
-                <div style="display:flex;gap:6px;">
-                  ${this.tourStep > 0 ? '<button class="tour-prev" type="button" style="padding:3px 8px;border-radius:6px;border:1px solid #93c5fd;background:#fff;cursor:pointer;">قبلی</button>' : ''}
-                  ${this.tourStep < this.tourSteps.length - 1 ? '<button class="tour-next" type="button" style="padding:3px 8px;border-radius:6px;border:none;background:#1d4ed8;color:#fff;cursor:pointer;">بعدی</button>' : '<button class="tour-close" type="button" style="padding:3px 8px;border-radius:6px;border:none;background:#15803d;color:#fff;cursor:pointer;">پایان</button>'}
-                  <button class="tour-close" type="button" style="padding:3px 8px;border-radius:6px;border:none;background:#64748b;color:#fff;cursor:pointer;">بستن</button>
-                </div>
-              </div>`
-            : ''
-        }
+        <div class="faq-bar">
+          <span style="color:#64748b;">Ø¬Ø¯ÙˆÙ„ Ø³ÙˆØ§Ù„Ø§Øª Ù…ØªØ¯Ø§ÙˆÙ„ (${this.faqItems.length})</span>
+          <button class="faq-toggle" type="button">${this.showFaqDrawer ? 'Ø¨Ø³ØªÙ† Ø¬Ø¯ÙˆÙ„ Ø³ÙˆØ§Ù„Ø§Øª' : 'ðŸ“‹ Ø¬Ø¯ÙˆÙ„ Ø³ÙˆØ§Ù„Ø§Øª Ù…ØªØ¯Ø§ÙˆÙ„'}</button>
+        </div>
+        ${this.showFaqDrawer ? `
+          <div class="faq-drawer">
+            ${this.faqItems.length === 0 ? '<div style="font-size:12px;color:#64748b;">Ø³ÙˆØ§Ù„ÛŒ Ø¨Ø±Ø§ÛŒ Ø§ÛŒÙ† Ø³Ø§Ù…Ø§Ù†Ù‡ Ø«Ø¨Øª Ù†Ø´Ø¯Ù‡ Ø§Ø³Øª.</div>' : `
+              <table class="faq-table">
+                <thead><tr><th>Ù…ÙˆØ¶ÙˆØ¹</th><th>Ø³ÙˆØ§Ù„</th><th>Ù¾Ø§Ø³Ø®</th></tr></thead>
+                <tbody>
+                  ${this.faqItems.map((f) => {
+                    const topic = this.faqTopics.find((t) => t.id === f.topicId);
+                    return `<tr class="faq-q-btn" data-faq-id="${f.id}" title="Ú©Ù„ÛŒÚ© Ø¨Ø±Ø§ÛŒ Ø¯Ø±Ø¬ Ø¯Ø± Ú¯ÙØªÚ¯Ùˆ">
+                      <td><span class="faq-topic">${topic ? topic.title : 'Ø¹Ù…ÙˆÙ…ÛŒ'}</span></td>
+                      <td><b>${f.question}</b></td>
+                      <td>${f.answer}</td>
+                    </tr>`;
+                  }).join('')}
+                </tbody>
+              </table>
+            `}
+          </div>
+        ` : ''}
         <div class="messages">
-          ${this.messages.length === 0 ? '<div class="msg assistant">سلام! سوال خود را درباره فرآیندها، اسناد یا مسیرهای این سامانه بپرسید.</div>' : ''}
           ${this.messages
             .map(
-              (m) => `
-            <div class="msg ${m.role.toLowerCase()}">
-              <div class="msg-text">${m.text}</div>
+              (m, idx) => `
+            <div class="msg ${m.role.toLowerCase()}" data-msg-idx="${idx}">
+              <span class="msg-body">${m.text}</span>${m.isTyping ? '<span class="typing-cursor">â–</span>' : ''}
               ${
-                m.citations && m.citations.length
-                  ? `<div class="cites">منابع: ${m.citations.map((c) => `${c.title} (ص ${c.page ?? 1})`).join('، ')}</div>`
+                !m.isTyping && m.citations && m.citations.length
+                  ? `<div class="cites">Ù…Ù†Ø§Ø¨Ø¹: ${m.citations.map((c) => `${c.title}${c.page ? ` (Øµ ${c.page})` : c.section ? ` â€” ${c.section}` : ''}`).join('ØŒ ')}</div>`
                   : ''
               }
               ${
-                m.navs && m.navs.length
-                  ? `<div class="navs">مسیر پیشنهادی: ${m.navs
-                      .map((n) => `<button class="nav-btn" data-route="${n.route}">${n.title}</button>`)
+                !m.isTyping && m.navs && m.navs.length
+                  ? `<div class="navs">Ù…Ø³ÛŒØ± Ù¾ÛŒØ´Ù†Ù‡Ø§Ø¯ÛŒ: ${m.navs
+                      .map((n) => `<button type="button" class="nav-btn" data-route="${n.route}">${n.title}</button>`)
                       .join('')}</div>`
                   : ''
               }
             </div>`,
             )
             .join('')}
+          ${this.isLoading ? '<div class="msg assistant">Ø¯Ø± Ø­Ø§Ù„ Ù¾Ø±Ø¯Ø§Ø²Ø´...</div>' : ''}
         </div>
         <form class="footer">
-          <input type="text" placeholder="پرسش خود را بنویسید..." />
-          <button class="send" type="submit">ارسال</button>
+          <input type="text" placeholder="Ù¾Ø±Ø³Ø´ Ø®ÙˆØ¯ Ø±Ø§ Ø¨Ù†ÙˆÛŒØ³ÛŒØ¯..." ${this.isLoading ? 'disabled' : ''} />
+          <button class="send" type="submit" ${this.isLoading ? 'disabled' : ''}>Ø§Ø±Ø³Ø§Ù„</button>
         </form>
       </div>
     `;
 
-    this.root.querySelector('.fab')?.addEventListener('click', () => {
+    const fab = this.root.querySelector('.fab');
+    fab?.addEventListener('touchstart', () => {
+      fab.classList.add('is-awake');
+    }, { passive: true });
+    fab?.addEventListener('click', () => {
       this.isOpen = !this.isOpen;
+      if (this.isOpen) {
+        void this.loadFaqs().then(() => { this.render(); });
+        if (!this.hasGreeted && this.messages.length === 0) {
+          this.hasGreeted = true;
+          this.typewriteMessage(
+            'Ø³Ù„Ø§Ù…! Ù…Ù† Â«Ù‡Ù…ÛŒØ§Ø±Â»ØŒ Ø¯Ø³ØªÛŒØ§Ø± Ù‡ÙˆØ´Ù…Ù†Ø¯ Ø³Ø§Ù…Ø§Ù†Ù‡ Ù‡Ø³ØªÙ…. Ø®ÙˆØ´Ø­Ø§Ù„Ù… Ú©Ù‡ Ù‡Ù…Ø±Ø§Ù‡ Ø´Ù…Ø§ Ù‡Ø³ØªÙ…! Ù…ÛŒâ€ŒØªÙˆØ§Ù†ÛŒØ¯ Ø³ÙˆØ§Ù„ Ø®ÙˆØ¯ Ø±Ø§ Ø¨Ù¾Ø±Ø³ÛŒØ¯ ÛŒØ§ Ø§Ø² Ø¬Ø¯ÙˆÙ„ Ø³ÙˆØ§Ù„Ø§Øª Ù…ØªØ¯Ø§ÙˆÙ„ Ù¾Ø§Ø³Ø®â€ŒÙ‡Ø§ÛŒ Ø¢Ù…Ø§Ø¯Ù‡ Ø±Ø§ Ø¨Ø¨ÛŒÙ†ÛŒØ¯.',
+          );
+          return;
+        }
+      }
       this.render();
     });
-    this.root.querySelector('.tour-btn')?.addEventListener('click', () => {
-      this.tourActive = !this.tourActive;
-      this.tourStep = 0;
+
+    this.root.querySelector('.faq-toggle')?.addEventListener('click', async () => {
+      this.showFaqDrawer = !this.showFaqDrawer;
+      if (this.showFaqDrawer && !this.faqsLoaded) {
+        await this.loadFaqs();
+      }
       this.render();
     });
-    this.root.querySelector('.tour-next')?.addEventListener('click', () => {
-      this.tourStep = Math.min(this.tourSteps.length - 1, this.tourStep + 1);
+
+    this.root.querySelectorAll('.faq-q-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.getAttribute('data-faq-id');
+        const faq = this.faqItems.find((f) => f.id === id);
+        if (faq) {
+          this.showFaqDrawer = false;
+          this.messages.push({ role: 'USER', text: faq.question });
+          const topic = this.faqTopics.find((t) => t.id === faq.topicId);
+          this.typewriteMessage(faq.answer, [
+            { title: `Ø³ÙˆØ§Ù„Ø§Øª Ù…ØªØ¯Ø§ÙˆÙ„ (${topic?.title || 'Ø¹Ù…ÙˆÙ…ÛŒ'})`, section: faq.question },
+          ]);
+        }
+      });
+    });
+
+    this.root.querySelector('.close-btn')?.addEventListener('click', () => {
+      this.isOpen = false;
       this.render();
     });
-    this.root.querySelector('.tour-prev')?.addEventListener('click', () => {
-      this.tourStep = Math.max(0, this.tourStep - 1);
-      this.render();
-    });
-    this.root.querySelectorAll('.tour-close').forEach((b) =>
-      b.addEventListener('click', () => {
-        this.tourActive = false;
-        this.render();
-      }),
-    );
 
     const form = this.root.querySelector('form');
     const input = this.root.querySelector('input');
@@ -279,9 +477,15 @@ export class EnterpriseAiAssistantElement extends HTMLElement {
         }
       });
     });
+
+    const msgContainer = this.root.querySelector('.messages');
+    if (msgContainer) {
+      msgContainer.scrollTop = msgContainer.scrollHeight;
+    }
   }
 }
 
 if (!customElements.get('enterprise-ai-assistant')) {
   customElements.define('enterprise-ai-assistant', EnterpriseAiAssistantElement);
 }
+
